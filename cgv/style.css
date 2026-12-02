@@ -378,3 +378,6 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .fc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; font-size: 14px; }
 .fc-row > span { flex: 1; min-width: 0; }
 .fc-row .flavor { margin-top: 0; flex: none; }
+
+.btn.xls { background: #1d6f42; }
+@media (max-width: 480px) { .toolbar .btn.small { padding: 9px 11px; font-size: 13px; } }

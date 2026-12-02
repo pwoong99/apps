@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 </head>
 <body>
   <header class="top">
@@ -49,6 +50,7 @@
           <span class="grow hint" style="margin:0;color:var(--sub);font-size:13px">아래 내용이 그대로 저장돼요.</span>
           <button class="btn small dark" id="savePng">사진으로 저장</button>
           <button class="btn small" id="savePdf">PDF로 저장</button>
+          <button class="btn small xls" id="saveXlsx">엑셀로 저장</button>
         </div>
         <div class="report" id="report"></div>
       </div>
@@ -330,6 +332,156 @@
         document.body.classList.remove("saving");
       }
     }
+    // ---------- 엑셀 저장 ----------
+    function timeText(ts) {
+      const d = ts?.toDate ? ts.toDate() : null;
+      if (!d) return "";
+      const p = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+    $("#saveXlsx").onclick = async () => {
+      if (!window.ExcelJS) return alert("엑셀 도구를 불러오지 못했어요. 새로 고침 후 다시 해 주세요.");
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "푸르이든";
+      const RED = "FFE5281B", PINK = "FFFFF4F3", GRAY = "FFF5F5F7";
+      const thin = { style: "thin", color: { argb: "FFD9D9DE" } };
+      const border = { top: thin, left: thin, bottom: thin, right: thin };
+      const MONEY = '#,##0"원"';
+      const now = new Date();
+      const stamp = `${timeText({ toDate: () => now })} 기준`;
+      const sortLabel = sortMode === "name" ? "가나다순" : "주문순";
+
+      // 표 하나 그리기 (제목 + 머리줄 + 내용)
+      function sheet(name, title, cols, rows, opts = {}) {
+        const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 3 }] });
+        ws.columns = cols.map((c) => ({ key: c.key, width: c.width }));
+        ws.mergeCells(1, 1, 1, cols.length);
+        ws.getCell(1, 1).value = title;
+        ws.getCell(1, 1).font = { bold: true, size: 14 };
+        ws.mergeCells(2, 1, 2, cols.length);
+        ws.getCell(2, 1).value = `신대초등학교 워크숍 · ${stamp}${opts.sub ? " · " + opts.sub : ""}`;
+        ws.getCell(2, 1).font = { size: 10, color: { argb: "FF6E6E73" } };
+        const head = ws.getRow(3);
+        cols.forEach((c, i) => {
+          const cell = head.getCell(i + 1);
+          cell.value = c.header;
+          cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: RED } };
+          cell.alignment = { vertical: "middle", horizontal: "center" };
+          cell.border = border;
+        });
+        head.height = 22;
+        rows.forEach((r) => {
+          const row = ws.addRow(cols.map((c) => r[c.key] ?? ""));
+          row.eachCell({ includeEmpty: true }, (cell, i) => {
+            const c = cols[i - 1];
+            cell.border = border;
+            cell.alignment = { vertical: "top", wrapText: !!c.wrap, horizontal: c.money || c.num ? "right" : "left" };
+            if (c.money) cell.numFmt = MONEY;
+            if (r._fill) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: r._fill } };
+            if (r._bold) cell.font = { bold: true };
+          });
+        });
+        return ws;
+      }
+      // 합계 줄 (SUM 수식)
+      function totalRow(ws, cols, label, sumKeys, first, last) {
+        const row = ws.addRow(cols.map((c) => c.key === cols[0].key ? label : ""));
+        cols.forEach((c, i) => {
+          const cell = row.getCell(i + 1);
+          if (sumKeys.includes(c.key) && last >= first) {
+            const col = ws.getColumn(i + 1).letter;
+            cell.value = { formula: `SUM(${col}${first}:${col}${last})` };
+          }
+          if (c.money) cell.numFmt = MONEY;
+          cell.font = { bold: true };
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GRAY } };
+          cell.border = { ...border, top: { style: "medium", color: { argb: "FF1D1D1F" } } };
+          cell.alignment = { horizontal: c.money || c.num ? "right" : "left" };
+        });
+      }
+
+      const list = sortedOrders();
+      const total = orders.reduce((s, o) => s + orderFinal(o), 0);
+      const upCnt = orders.reduce((s, o) => s + popcornUp(o), 0);
+      const peopleCnt = orders.reduce((s, o) => s + (o.names || []).length, 0);
+      const agg = aggregate();
+
+      // 1) 요약
+      const sumCols = [{ key: "k", header: "항목", width: 22 }, { key: "v", header: "값", width: 20, num: true }];
+      const wsSum = sheet("요약", "🍿 신대 시네마 스낵바 주문 요약", sumCols, [
+        { k: "총 금액", v: total },
+        { k: "  └ 메뉴 금액", v: total - upCnt * POPCORN_UPCHARGE },
+        { k: "  └ 팝콘 맛 변경 추가금", v: upCnt * POPCORN_UPCHARGE },
+        { k: "주문 건수", v: `${orders.length}건` },
+        { k: "주문한 사람", v: `${peopleCnt}명` },
+        { k: "메뉴 수량", v: `${agg.reduce((s, r) => s + r.qty, 0)}개` },
+        { k: "1인 평균", v: peopleCnt ? Math.round(total / peopleCnt) : 0 }
+      ]);
+      [4, 5, 6, 10].forEach((r) => { wsSum.getCell(r, 2).numFmt = MONEY; });
+      wsSum.getRow(4).font = { bold: true, color: { argb: RED } };
+
+      // 2) 메뉴별 합계 (준비할 것)
+      const menuCols = [
+        { key: "cat", header: "분류", width: 10 }, { key: "name", header: "메뉴", width: 24 },
+        { key: "price", header: "가격", width: 11, money: true }, { key: "qty", header: "수량", width: 8, num: true },
+        { key: "amount", header: "금액", width: 13, money: true }
+      ];
+      const catOf = (id) => MENU.find((m) => m.id === id)?.cat || "기타";
+      const menuRows = agg.map((r) => ({ cat: catOf(r.id), name: itemLabel(r), price: r.price, qty: r.qty, amount: r.amount }));
+      menuRows.sort((a, b) => [...CATEGORIES, "기타"].indexOf(a.cat) - [...CATEGORIES, "기타"].indexOf(b.cat));
+      if (upCnt) menuRows.push({ cat: "추가 요금", name: "팝콘 맛 변경", price: POPCORN_UPCHARGE, qty: upCnt, amount: upCnt * POPCORN_UPCHARGE, _fill: PINK });
+      const wsMenu = sheet("메뉴별 합계", "메뉴별 합계 (준비할 것)", menuCols, menuRows);
+      totalRow(wsMenu, menuCols, "합계", ["amount"], 4, 3 + menuRows.length);
+
+      // 3) 주문 내역 (주문 한 건 = 한 줄)
+      const ordCols = [
+        { key: "no", header: "#", width: 5, num: true }, { key: "code", header: "주문번호", width: 9 },
+        { key: "names", header: "이름", width: 16, wrap: true }, { key: "people", header: "인원", width: 6, num: true },
+        { key: "menu", header: "메뉴", width: 30, wrap: true }, { key: "menuTotal", header: "메뉴 금액", width: 12, money: true },
+        { key: "up", header: "맛 변경(개)", width: 12, num: true }, { key: "extra", header: "추가금", width: 10, money: true },
+        { key: "final", header: "합계", width: 12, money: true }, { key: "limit", header: "한도", width: 11, money: true },
+        { key: "memo", header: "전달할 말", width: 24, wrap: true }, { key: "time", header: "주문 시각", width: 17 }
+      ];
+      const ordRows = list.map((o, i) => ({
+        no: i + 1, code: orderCode(o.id), names: shownNames(o).join("\n"), people: (o.names || []).length,
+        menu: (o.items || []).map((it) => `${itemLabel(it)} × ${it.qty}`).join("\n"),
+        menuTotal: o.total || 0, up: popcornUp(o) || "", extra: orderExtra(o) || "",
+        final: orderFinal(o), limit: (o.names || []).length * LIMIT_PER_PERSON, memo: o.memo || "", time: timeText(o.createdAt),
+        _fill: popcornUp(o) ? PINK : undefined
+      }));
+      const wsOrd = sheet("주문 내역", "누가 무엇을 주문했나", ordCols, ordRows, { sub: sortLabel });
+      totalRow(wsOrd, ordCols, "", ["people", "menuTotal", "up", "extra", "final"], 4, 3 + ordRows.length);
+      wsOrd.getCell(4 + ordRows.length, 3).value = "합계";
+
+      // 4) 사람별 (한 사람 = 한 줄, 가나다순) — 현장에서 이름 확인용
+      const perCols = [
+        { key: "name", header: "이름", width: 12 }, { key: "with", header: "함께 주문한 사람", width: 18 },
+        { key: "code", header: "주문번호", width: 9 }, { key: "menu", header: "주문 메뉴(함께 주문 전체)", width: 32, wrap: true },
+        { key: "final", header: "주문 합계", width: 12, money: true }, { key: "memo", header: "전달할 말", width: 22, wrap: true }
+      ];
+      const perRows = [];
+      orders.forEach((o) => (o.names || []).forEach((n) => perRows.push({
+        name: n, with: (o.names || []).filter((x) => x !== n).join(", "), code: orderCode(o.id),
+        menu: (o.items || []).map((it) => `${itemLabel(it)} × ${it.qty}`).join("\n") + (popcornUp(o) ? `\n팝콘 맛 변경 × ${popcornUp(o)}` : ""),
+        final: orderFinal(o), memo: o.memo || ""
+      })));
+      perRows.sort((a, b) => a.name.localeCompare(b.name, "ko"));
+      sheet("사람별", "사람별 주문 (가나다순)", perCols, perRows, { sub: "함께 주문한 경우 주문 합계는 함께 낸 금액" });
+
+      // 인쇄할 때 가로 한 장 너비에 맞추기
+      wb.worksheets.forEach((ws) => {
+        ws.pageSetup = { paperSize: 9, orientation: ws.name === "주문 내역" ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "3:3" };
+      });
+
+      const buf = await wb.xlsx.writeBuffer();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = `스낵바_주문내역_${fileStamp()}.xlsx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+
     $("#savePng").onclick = async () => {
       const canvas = await capture();
       const a = document.createElement("a");
