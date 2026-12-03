@@ -370,7 +370,8 @@
         const o = orders.find((x) => x.id === el.dataset.drk);
         const arr = unitDrinks(o);
         arr[Number(el.dataset.i)] = el.value;
-        updateDoc(doc(db, COL_ORDERS, o.id), { drinks: arr })
+        // 맛 변경 개수(popcornUp)도 함께 저장 — 예전 주문은 이 값이 없어 규칙에 걸렸어요
+        updateDoc(doc(db, COL_ORDERS, o.id), { drinks: arr, popcornUp: popcornUp(o) })
           .then(() => toast("세트 음료를 저장했어요"))
           .catch((err) => { console.error(err); alert("저장하지 못했어요. Firebase 규칙을 새로 게시했는지 확인해 주세요."); renderOrders(); });
         return;
