@@ -93,7 +93,8 @@
       APP_VERSION, LIMIT_PER_PERSON, COL_ORDERS, COL_META, ADMINS, CATEGORIES, MENU,
       won, normName, esc, itemLabel, orderCode, fmtTime, sha256, toast,
       POPCORN_UPCHARGE, popcornCount, popcornUp, orderExtra, orderFinal,
-      BASE_FLAVOR, FLAVORS, FLAVOR_CHOICES, popcornUnits, unitFlavors, isHalf, halfParts, flavorLabel, unitText
+      BASE_FLAVOR, FLAVORS, FLAVOR_CHOICES, popcornUnits, unitFlavors, isHalf, halfParts, flavorLabel, unitText,
+      SET_IDS, BASE_DRINK, DRINKS, setCount, unitDrinks
     } from "./common.js";
 
     const $ = (s) => document.querySelector(s);
@@ -197,6 +198,22 @@
       const rank = (f) => undecided(f) ? 99 : FLAVOR_CHOICES.indexOf(isHalf(f) ? "반반" : f);
       return [...map.values()].sort((a, b) => a.size.localeCompare(b.size) || rank(a.flavor) - rank(b.flavor) || a.label.localeCompare(b.label, "ko"));
     }
+    function drinkRollup() {
+      const map = new Map();
+      orders.forEach((o) => unitDrinks(o).forEach((d) => {
+        const cur = map.get(d) || { drink: d, qty: 0, names: [] };
+        cur.qty++;
+        (o.names || []).forEach((n) => { if (!cur.names.includes(n)) cur.names.push(n); });
+        map.set(d, cur);
+      }));
+      return [...map.values()].sort((a, b) => DRINKS.indexOf(a.drink) - DRINKS.indexOf(b.drink));
+    }
+    // 세트별 음료: "싱글세트 콜라제로, 스몰세트 콜라"
+    const drinkSummary = (o) => {
+      const dr = unitDrinks(o);
+      let k = 0;
+      return popcornUnits(o).filter((u) => SET_IDS.includes(u.id)).map((u) => `${u.label} ${dr[k++]}`).join(", ");
+    };
     const flavorSummary = (o) => {
       const fl = unitFlavors(o);
       return popcornUnits(o).map((u, i) => unitText(u, fl[i])).join(", ");
@@ -233,7 +250,7 @@
       const orderRows = sortedOrders().map((o, i) => `<tr>
         <td class="num">${i + 1}</td>
         <td class="names-cell">${shownNames(o).map(esc).join(", ")}${o.memo ? `<div class="small">💬 ${esc(o.memo)}</div>` : ""}</td>
-        <td>${(o.items || []).map((it) => `${esc(itemLabel(it))} ${it.qty}`).join(", ")}${popcornUnits(o).length ? `<div class="small">🍿 ${esc(flavorSummary(o))}</div>` : ""}${popcornUp(o) ? `<div class="extra-line">팝콘 맛 변경 +${won(orderExtra(o))}</div>` : ""}</td>
+        <td>${(o.items || []).map((it) => `${esc(itemLabel(it))} ${it.qty}`).join(", ")}${popcornUnits(o).length ? `<div class="small">🍿 ${esc(flavorSummary(o))}</div>` : ""}${setCount(o) ? `<div class="small">🥤 ${esc(drinkSummary(o))}</div>` : ""}${popcornUp(o) ? `<div class="extra-line">팝콘 맛 변경 +${won(orderExtra(o))}</div>` : ""}</td>
         <td class="num">${won(orderFinal(o))}</td></tr>`).join("");
 
       $("#report").innerHTML = `
@@ -262,6 +279,16 @@
             <tbody>${fr.map((r) => `<tr${undecided(r.flavor) ? ' class="und-row"' : ""}><td>${r.size}</td><td><b>${esc(r.label)}</b></td><td class="num"><b>${r.qty}</b>개</td>
               <td class="small">${r.names.map(esc).join(", ")}</td></tr>`).join("")}</tbody>
             <tfoot><tr><td>합계</td><td></td><td class="num">${fr.reduce((s, r) => s + r.qty, 0)}개</td><td></td></tr></tfoot>
+          </table>`;
+        })()}
+        ${(() => {
+          const dr = drinkRollup();
+          if (!dr.length) return "";
+          return `<h3>세트 음료별 준비 <span style="font-weight:500;color:var(--sub);font-size:13px">(싱글·스몰세트 탄산 M, 기본 콜라)</span></h3>
+          <table class="tbl">
+            <thead><tr><th>음료</th><th class="num">수량</th><th>주문한 사람</th></tr></thead>
+            <tbody>${dr.map((r) => `<tr><td><b>${esc(r.drink)}</b></td><td class="num"><b>${r.qty}</b>개</td><td class="small">${r.names.map(esc).join(", ")}</td></tr>`).join("")}</tbody>
+            <tfoot><tr><td>합계</td><td class="num">${dr.reduce((s, r) => s + r.qty, 0)}개</td><td></td></tr></tfoot>
           </table>`;
         })()}
         <h3>누가 무엇을 주문했나 <span style="font-weight:500;color:var(--sub);font-size:13px">(${sortMode === "name" ? "가나다순" : "주문순"})</span></h3>
@@ -302,7 +329,13 @@
       const units = popcornUnits(o);
       if (!units.length) return "";
       const fl = unitFlavors(o);
+      const dr = unitDrinks(o);
+      let si = -1;
       return `<div class="flv-box">${units.map((u, i) => {
+        const isSet = SET_IDS.includes(u.id);
+        if (isSet) si++;
+        const drinkSel = isSet ? `<span class="drk"><span class="drk-name">🥤 음료</span>
+          <select class="flv-sel" data-drk="${o.id}" data-i="${si}">${DRINKS.map((d) => `<option value="${d}" ${d === dr[si] ? "selected" : ""}>${d}${d === BASE_DRINK ? " (기본)" : ""}</option>`).join("")}</select></span>` : "";
         const f = fl[i];
         const main = f === "미정" ? "미정" : (isHalf(f) ? "반반" : f);
         const opts = (f === "미정" ? [`<option value="미정" selected>맛 미정 — 골라 주세요</option>`] : [])
@@ -317,7 +350,7 @@
         }
         return `<div class="flv ${undecided(f) ? "und" : (f !== BASE_FLAVOR ? "up" : "")}">
           <span class="flv-name">🍿 ${esc(u.label)} <small>${u.size}</small></span>
-          <select class="flv-sel" data-flv="${o.id}" data-i="${i}">${opts}</select>${half}</div>`;
+          <select class="flv-sel" data-flv="${o.id}" data-i="${i}">${opts}</select>${half}${drinkSel}</div>`;
       }).join("")}</div>`;
     }
     async function saveFlavors(o, arr) {
@@ -333,6 +366,15 @@
     }
     $("#orderTable").addEventListener("change", (e) => {
       const el = e.target;
+      if (el.dataset.drk) {
+        const o = orders.find((x) => x.id === el.dataset.drk);
+        const arr = unitDrinks(o);
+        arr[Number(el.dataset.i)] = el.value;
+        updateDoc(doc(db, COL_ORDERS, o.id), { drinks: arr })
+          .then(() => toast("세트 음료를 저장했어요"))
+          .catch((err) => { console.error(err); alert("저장하지 못했어요. Firebase 규칙을 새로 게시했는지 확인해 주세요."); renderOrders(); });
+        return;
+      }
       const id = el.dataset.flv || el.dataset.half;
       if (!id) return;
       const o = orders.find((x) => x.id === id);
@@ -516,6 +558,15 @@
         totalRow(wsFr, frCols, "합계", ["qty"], 4, 3 + frRows.length);
       }
 
+      // 2-2) 세트 음료별 준비
+      const drr = drinkRollup();
+      if (drr.length) {
+        const dCols = [{ key: "drink", header: "음료", width: 16 }, { key: "qty", header: "수량", width: 8, num: true }, { key: "names", header: "주문한 사람", width: 40, wrap: true }];
+        const dRows = drr.map((r) => ({ drink: r.drink, qty: r.qty, names: r.names.join(", ") }));
+        const wsD = sheet("세트 음료", "세트 음료별 준비", dCols, dRows, { sub: "싱글·스몰세트 탄산(M), 기본 콜라" });
+        totalRow(wsD, dCols, "합계", ["qty"], 4, 3 + dRows.length);
+      }
+
       // 3) 주문 내역 (주문 한 건 = 한 줄)
       const ordCols = [
         { key: "no", header: "#", width: 5, num: true }, { key: "code", header: "주문번호", width: 9 },
@@ -523,7 +574,7 @@
         { key: "menu", header: "메뉴", width: 30, wrap: true }, { key: "menuTotal", header: "메뉴 금액", width: 12, money: true },
         { key: "up", header: "맛 변경(개)", width: 12, num: true }, { key: "extra", header: "추가금", width: 10, money: true },
         { key: "final", header: "합계", width: 12, money: true }, { key: "limit", header: "한도", width: 11, money: true },
-        { key: "flavor", header: "팝콘 맛", width: 24, wrap: true },
+        { key: "flavor", header: "팝콘 맛", width: 24, wrap: true }, { key: "drink", header: "세트 음료", width: 22, wrap: true },
         { key: "memo", header: "전달할 말", width: 24, wrap: true }, { key: "time", header: "주문 시각", width: 17 }
       ];
       const ordRows = list.map((o, i) => ({
@@ -532,6 +583,7 @@
         menuTotal: o.total || 0, up: popcornUp(o) || "", extra: orderExtra(o) || "",
         final: orderFinal(o), limit: (o.names || []).length * LIMIT_PER_PERSON, memo: o.memo || "", time: timeText(o.createdAt),
         flavor: (() => { const fl = unitFlavors(o); return popcornUnits(o).map((u, k) => unitText(u, fl[k])).join("\n"); })(),
+        drink: drinkSummary(o).split(", ").filter(Boolean).join("\n"),
         _fill: popcornUp(o) ? PINK : undefined
       }));
       const wsOrd = sheet("주문 내역", "누가 무엇을 주문했나", ordCols, ordRows, { sub: sortLabel });
@@ -542,7 +594,7 @@
       const perCols = [
         { key: "name", header: "이름", width: 12 }, { key: "with", header: "함께 주문한 사람", width: 18 },
         { key: "code", header: "주문번호", width: 9 }, { key: "menu", header: "주문 메뉴(함께 주문 전체)", width: 32, wrap: true },
-        { key: "flavor", header: "팝콘 맛", width: 22, wrap: true },
+        { key: "flavor", header: "팝콘 맛", width: 22, wrap: true }, { key: "drink", header: "세트 음료", width: 20, wrap: true },
         { key: "final", header: "주문 합계", width: 12, money: true }, { key: "memo", header: "전달할 말", width: 22, wrap: true }
       ];
       const perRows = [];
@@ -550,6 +602,7 @@
         name: n, with: (o.names || []).filter((x) => x !== n).join(", "), code: orderCode(o.id),
         menu: (o.items || []).map((it) => `${itemLabel(it)} × ${it.qty}`).join("\n") + (popcornUp(o) ? `\n팝콘 맛 변경 × ${popcornUp(o)}` : ""),
         flavor: (() => { const fl = unitFlavors(o); return popcornUnits(o).map((u, k) => unitText(u, fl[k])).join("\n"); })(),
+        drink: drinkSummary(o).split(", ").filter(Boolean).join("\n"),
         final: orderFinal(o), memo: o.memo || ""
       })));
       perRows.sort((a, b) => a.name.localeCompare(b.name, "ko"));

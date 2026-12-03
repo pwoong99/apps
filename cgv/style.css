@@ -394,3 +394,6 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .pop-only { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); }
 .pop-only input { width: 18px; height: 18px; accent-color: var(--red); }
 .tbl tr.und-row td { background: #fff8e1; }
+
+.drk { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.drk-name { font-size: 13px; font-weight: 600; color: #1d5fa8; }

@@ -7,7 +7,7 @@ export {
   query, where, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-export const APP_VERSION = "v1.4";
+export const APP_VERSION = "v1.41";
 export const LIMIT_PER_PERSON = 10000; // 한 사람당 한도
 export const MAX_PEOPLE = 3;           // 함께 주문할 수 있는 최대 인원
 export const COL_ORDERS = "cgvOrder_orders";
@@ -95,6 +95,18 @@ export function flavorLabel(f) {
 // 정리용: "L 달콤", "M 반반(고소·달콤)" 처럼
 export const unitText = (u, f) => `${u.size} ${flavorLabel(f)}`;
 export const popcornUp = (o) => unitFlavors(o).filter((f) => f !== BASE_FLAVOR).length;
+
+// 세트(싱글·스몰)에 들어 있는 탄산(M) 음료 — 추가금 없이 바꿀 수 있어요. 기본은 콜라.
+export const SET_IDS = ["single-set", "small-set"];
+export const BASE_DRINK = "콜라";
+export const DRINKS = ["콜라", "콜라제로", "스프라이트", "스프라이트제로", "오렌지환타", "포도환타"];
+export const setCount = (o) => (o.items || [])
+  .filter((it) => SET_IDS.includes(it.id)).reduce((s, it) => s + (it.qty || 0), 0);
+export function unitDrinks(o) {
+  const n = setCount(o);
+  const saved = Array.isArray(o.drinks) ? o.drinks : [];
+  return Array.from({ length: n }, (_, i) => saved[i] || BASE_DRINK);
+}
 export const orderExtra = (o) => popcornUp(o) * POPCORN_UPCHARGE;
 export const orderFinal = (o) => (o.total || 0) + orderExtra(o);
 
