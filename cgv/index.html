@@ -122,7 +122,7 @@
       db, collection, addDoc, getDocs, deleteDoc, doc, onSnapshot, query, where, serverTimestamp,
       APP_VERSION, LIMIT_PER_PERSON, MAX_PEOPLE, COL_ORDERS, COL_META, CATEGORIES, MENU,
       won, normName, esc, itemLabel, orderCode, fmtTime, toast, anproFallback,
-      popcornUp, orderFinal, POPCORN_UPCHARGE, POPCORN_IDS
+      popcornUp, orderFinal, POPCORN_UPCHARGE, POPCORN_IDS, popcornUnits, unitFlavors, unitText
     } from "./common.js";
 
     const $ = (s) => document.querySelector(s);
@@ -356,6 +356,7 @@
           ${popcornUp(o) ? `<li class="extra"><span>팝콘 맛 변경 추가금 × ${popcornUp(o)}</span><span>+${won(popcornUp(o) * POPCORN_UPCHARGE)}</span></li>` : ""}</ul>
         <div class="total"><span>합계</span><span>${won(orderFinal(o))}</span></div>
         <div class="limit">한도 ${won(lim)} · ${orderFinal(o) > lim ? `한도보다 ${won(orderFinal(o) - lim)} 많아요` : `남은 금액 ${won(lim - orderFinal(o))}`}</div>
+        ${Array.isArray(o.flavors) && popcornUnits(o).length ? `<div class="memo">🍿 팝콘 맛: ${esc(popcornUnits(o).map((u, i) => unitText(u, unitFlavors(o)[i])).join(", "))}</div>` : ""}
         ${o.memo ? `<div class="memo">💬 ${esc(o.memo)}</div>` : ""}
       </div>`;
     }

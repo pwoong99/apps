@@ -381,3 +381,16 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 
 .btn.xls { background: #1d6f42; }
 @media (max-width: 480px) { .toolbar .btn.small { padding: 9px 11px; font-size: 13px; } }
+
+/* 관리자: 팝콘 한 통마다 맛 고르기 */
+.flv-box { margin-top: 8px; display: grid; gap: 6px; }
+.flv { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px; background: #fafafa; border: 1px solid var(--line); }
+.flv.up { background: #fff4f3; border-color: #ffd6d2; }
+.flv.und { background: #fff8e1; border-color: #ffd36a; }
+.flv-name { font-size: 13px; font-weight: 600; min-width: 92px; }
+.flv-name small { color: var(--sub); font-weight: 500; margin-left: 2px; }
+.flv-sel { font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-width: 100%; }
+.flv-half { display: inline-flex; align-items: center; gap: 4px; }
+.pop-only { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); }
+.pop-only input { width: 18px; height: 18px; accent-color: var(--red); }
+.tbl tr.und-row td { background: #fff8e1; }

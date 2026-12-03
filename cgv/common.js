@@ -7,7 +7,7 @@ export {
   query, where, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-export const APP_VERSION = "v1.3";
+export const APP_VERSION = "v1.4";
 export const LIMIT_PER_PERSON = 10000; // 한 사람당 한도
 export const MAX_PEOPLE = 3;           // 함께 주문할 수 있는 최대 인원
 export const COL_ORDERS = "cgvOrder_orders";
@@ -50,7 +50,51 @@ export const POPCORN_IDS = ["single-set", "small-set", "popcorn-l", "popcorn-m"]
 export const POPCORN_UPCHARGE = 1000;
 export const popcornCount = (o) => (o.items || [])
   .filter((it) => POPCORN_IDS.includes(it.id)).reduce((s, it) => s + (it.qty || 0), 0);
-export const popcornUp = (o) => Math.max(0, Math.min(Number(o.popcornUp) || 0, popcornCount(o)));
+
+// 팝콘 맛: 기본은 고소(추가금 없음), 달콤·바질어니언·더블치즈·반반은 +1,000원
+// 반반은 고소·달콤·바질어니언·더블치즈 중 2가지를 고릅니다.
+export const BASE_FLAVOR = "고소";
+export const FLAVORS = ["고소", "달콤", "바질어니언", "더블치즈"];
+export const FLAVOR_CHOICES = ["고소", "달콤", "바질어니언", "더블치즈", "반반"];
+const POP_SIZE = { "single-set": "L", "small-set": "M", "popcorn-l": "L", "popcorn-m": "M" };
+
+// 주문 안의 팝콘을 한 통씩 펼친 목록
+export function popcornUnits(o) {
+  const units = [];
+  (o.items || []).forEach((it) => {
+    if (!POPCORN_IDS.includes(it.id)) return;
+    for (let i = 0; i < (it.qty || 0); i++) {
+      units.push({ id: it.id, size: POP_SIZE[it.id], label: it.qty > 1 ? `${it.name} ${i + 1}` : it.name });
+    }
+  });
+  return units;
+}
+// 팝콘 한 통씩의 맛. 저장된 flavors가 있으면 그대로, 없으면(예전 주문)
+// 맛 변경으로 체크된 개수만큼 '미정'으로 둡니다.
+export function unitFlavors(o) {
+  const n = popcornUnits(o).length;
+  if (Array.isArray(o.flavors)) {
+    return Array.from({ length: n }, (_, i) => o.flavors[i] || BASE_FLAVOR);
+  }
+  const up = Math.max(0, Math.min(Number(o.popcornUp) || 0, n));
+  return Array.from({ length: n }, (_, i) => (i < up ? "미정" : BASE_FLAVOR));
+}
+export const isHalf = (f) => String(f).startsWith("반반");
+export const halfParts = (f) => {
+  const [, a, b] = String(f).split(":");
+  return [a || "", b || ""];
+};
+export function flavorLabel(f) {
+  if (f === "미정") return "맛 미정";
+  if (isHalf(f)) {
+    const [a, b] = halfParts(f);
+    return a && b ? `반반(${a}·${b})` : "반반(맛 고르기 전)";
+  }
+  return f;
+}
+// 정리용: "L 달콤", "M 반반(고소·달콤)" 처럼
+export const unitText = (u, f) => `${u.size} ${flavorLabel(f)}`;
+export const popcornUp = (o) => unitFlavors(o).filter((f) => f !== BASE_FLAVOR).length;
 export const orderExtra = (o) => popcornUp(o) * POPCORN_UPCHARGE;
 export const orderFinal = (o) => (o.total || 0) + orderExtra(o);
 
