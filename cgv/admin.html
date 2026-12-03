@@ -92,7 +92,7 @@
       db, collection, doc, deleteDoc, setDoc, updateDoc, onSnapshot,
       APP_VERSION, LIMIT_PER_PERSON, COL_ORDERS, COL_META, ADMINS, CATEGORIES, MENU,
       won, normName, esc, itemLabel, orderCode, fmtTime, sha256, toast,
-      POPCORN_UPCHARGE, popcornCount, popcornUp, orderExtra, orderFinal,
+      POPCORN_IDS, POPCORN_UPCHARGE, popcornCount, popcornUp, orderExtra, orderFinal,
       BASE_FLAVOR, FLAVORS, FLAVOR_CHOICES, popcornUnits, unitFlavors, isHalf, halfParts, flavorLabel, unitText,
       SET_IDS, BASE_DRINK, DRINKS, setCount, unitDrinks
     } from "./common.js";
@@ -519,6 +519,107 @@
       const peopleCnt = orders.reduce((s, o) => s + (o.names || []).length, 0);
       const agg = aggregate();
 
+      const catOf = (id) => MENU.find((m) => m.id === id)?.cat || "기타";
+      // 0) 준비표 — 스낵바 담당자가 이 한 장만 보고 준비할 수 있게
+      {
+        const ws = wb.addWorksheet("준비표");
+        ws.columns = [{ width: 4 }, { width: 30 }, { width: 12 }, { width: 34 }];
+        const DARK = "FF1D1D1F", WARN = "FFFFF0C2";
+        let r = 1;
+        const line = (vals, style = {}) => {
+          const row = ws.getRow(r++);
+          vals.forEach((v, i) => { row.getCell(i + 1).value = v; });
+          return row;
+        };
+        // 제목
+        ws.mergeCells(r, 1, r, 4);
+        line(["🍿 신대초 워크숍 스낵바 준비표"]).getCell(1).font = { bold: true, size: 18 };
+        ws.getRow(r - 1).height = 30;
+        ws.mergeCells(r, 1, r, 4);
+        const info = line([`${stamp} · 주문 ${orders.length}건 · ${peopleCnt}명 · 총 금액 ${total.toLocaleString()}원`]);
+        info.getCell(1).font = { size: 11, color: { argb: "FF6E6E73" } };
+        r++;
+
+        const section = (title, note) => {
+          ws.mergeCells(r, 1, r, 4);
+          const row = line([`${title}${note ? "   " + note : ""}`]);
+          const c = row.getCell(1);
+          c.font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
+          c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: RED } };
+          c.alignment = { vertical: "middle", indent: 1 };
+          row.height = 24;
+          const h = line(["", "품목", "수량", "비고"]);
+          [2, 3, 4].forEach((i) => {
+            const hc = h.getCell(i);
+            hc.font = { bold: true, size: 10, color: { argb: "FF6E6E73" } };
+            hc.border = { bottom: { style: "thin", color: { argb: "FFD9D9DE" } } };
+            if (i === 3) hc.alignment = { horizontal: "right" };
+          });
+        };
+        const item = (name, qty, memo = "", warn = false) => {
+          const row = line(["☐", name, qty, memo]);
+          row.height = 22;
+          row.getCell(1).font = { size: 13, color: { argb: "FF9A9AA0" } };
+          row.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
+          row.getCell(2).font = { size: 13, bold: true };
+          row.getCell(3).font = { size: 14, bold: true, color: { argb: RED } };
+          row.getCell(3).numFmt = '0"개"';
+          row.getCell(3).alignment = { horizontal: "right", vertical: "middle" };
+          row.getCell(4).font = { size: 10, color: { argb: "FF6E6E73" } };
+          row.getCell(4).alignment = { vertical: "middle", wrapText: true, indent: 1 };
+          row.getCell(2).alignment = { vertical: "middle" };
+          [1, 2, 3, 4].forEach((i) => {
+            const c = row.getCell(i);
+            c.border = { bottom: { style: "hair", color: { argb: "FFD9D9DE" } } };
+            if (warn) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: WARN } };
+          });
+        };
+        const subtotal = (label, qty) => {
+          const row = line(["", label, qty, ""]);
+          row.getCell(2).font = { bold: true, size: 11 };
+          row.getCell(3).font = { bold: true, size: 11 };
+          row.getCell(3).numFmt = '0"개"';
+          row.getCell(3).alignment = { horizontal: "right" };
+          [2, 3].forEach((i) => { row.getCell(i).border = { top: { style: "thin", color: { argb: DARK } } }; });
+          r++;
+        };
+
+        // ① 팝콘 (세트에 든 팝콘 포함)
+        const fr = flavorRollup();
+        if (fr.length) {
+          section("① 팝콘", "세트에 들어가는 팝콘까지 모두 포함 · 기본 고소");
+          fr.forEach((x) => item(`팝콘 ${x.size} · ${x.label}`, x.qty, undecided(x.flavor) ? "⚠ 맛 확인 필요 — " + x.names.join(", ") : "", undecided(x.flavor)));
+          subtotal("팝콘 합계", fr.reduce((s2, x) => s2 + x.qty, 0));
+        }
+        // ② 세트 음료 (탄산 M)
+        const drr = drinkRollup();
+        if (drr.length) {
+          section("② 세트 음료 (탄산 M)", "싱글·스몰세트에 함께 나가는 음료");
+          drr.forEach((x) => item(`탄산 M · ${x.drink}`, x.qty));
+          subtotal("세트 음료 합계", drr.reduce((s2, x) => s2 + x.qty, 0));
+        }
+        // ③ 그 밖의 메뉴 (세트·팝콘 제외), 분류별
+        const others = agg.filter((x) => !POPCORN_IDS.includes(x.id));
+        const groups = [...CATEGORIES, "기타"].map((c) => ({ c, rows: others.filter((x) => catOf(x.id) === c) })).filter((g) => g.rows.length);
+        if (groups.length) {
+          section("③ 음료 · 커피 · 주류 · 스낵", "");
+          groups.forEach((g) => g.rows.forEach((x) => item(itemLabel(x), x.qty,
+            x.id.startsWith("soda-") ? "컵만 드리면 돼요 (셀프)" : "")));
+          subtotal("합계", others.reduce((s2, x) => s2 + x.qty, 0));
+        }
+        // 세트 정산 메모
+        const setLines = agg.filter((x) => SET_IDS.includes(x.id));
+        if (setLines.length) {
+          ws.mergeCells(r, 1, r, 4);
+          const row = line([`※ 계산할 때 세트: ${setLines.map((x) => `${itemLabel(x)} ${x.qty}개`).join(", ")} (팝콘·탄산은 ①·②에 이미 포함)`]);
+          row.getCell(1).font = { size: 10, color: { argb: "FF6E6E73" } };
+          row.getCell(1).alignment = { wrapText: true };
+          row.height = 28;
+        }
+        ws.pageSetup = { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 1,
+          margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
+      }
+
       // 1) 요약
       const sumCols = [{ key: "k", header: "항목", width: 22 }, { key: "v", header: "값", width: 20, num: true }];
       const wsSum = sheet("요약", "🍿 신대 시네마 스낵바 주문 요약", sumCols, [
@@ -539,7 +640,6 @@
         { key: "price", header: "가격", width: 11, money: true }, { key: "qty", header: "수량", width: 8, num: true },
         { key: "amount", header: "금액", width: 13, money: true }
       ];
-      const catOf = (id) => MENU.find((m) => m.id === id)?.cat || "기타";
       const menuRows = agg.map((r) => ({ cat: catOf(r.id), name: itemLabel(r), price: r.price, qty: r.qty, amount: r.amount }));
       menuRows.sort((a, b) => [...CATEGORIES, "기타"].indexOf(a.cat) - [...CATEGORIES, "기타"].indexOf(b.cat));
       if (upCnt) menuRows.push({ cat: "추가 요금", name: "팝콘 맛 변경", price: POPCORN_UPCHARGE, qty: upCnt, amount: upCnt * POPCORN_UPCHARGE, _fill: PINK });
