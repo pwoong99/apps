@@ -3,9 +3,10 @@
   "apps": {
     "essay": {
       "name": "서·논술형 평가 보조 시스템",
-      "url": "https://script.google.com/macros/s/AKfycbxgp6c7iYTkmvyR2NDyeNmW4GM5oiaC-b5YT9ADLsSjwbwTEhm5pDqDmfpPWSCCrDAMtA/exec",
-      "version": "v1.72",
-      "updated": "2026-10-23"
+      "url": "https://essay-assessment-15cf2.web.app/",
+      "oldUrls": ["https://script.google.com/macros/s/AKfycbxgp6c7iYTkmvyR2NDyeNmW4GM5oiaC-b5YT9ADLsSjwbwTEhm5pDqDmfpPWSCCrDAMtA/exec"],
+      "version": "v2.00",
+      "updated": "2026-12-04"
     },
     "peer-eval": {
       "name": "산출물 동료 평가",
