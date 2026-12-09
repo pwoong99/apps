@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>하루 네 글자 한자</title>
+<meta name="claude:search" content="초등 저학년 어린이가 7급 한자 50자를 하루 네 글자씩 시험 보듯 복습하는 태블릿용 웹앱. 한자를 보고 뜻과 음을 쓰는 문제를 맞히면 다음에는 뜻과 음만 보고 한자를 직접 써 보는 문제가 나오고, 둘 다 맞히면 외운 글자가 된다. 손가락 손글씨 칸, 정답 확인 후 스스로 채점, 도장 모양 완료 화면이 있는 한자 받아쓰기 앱.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Serif+KR:wght@700;900&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 다정하고 또렷한 아이용 받아쓰기 시험, 글자는 크게 말은 짧게
+   IDEA: 한자 받아쓰기 공책 — 문제 카드 하나, 쓰는 칸 하나
+   PICTURE: 화면을 가득 채우는 문제 카드와 손글씨 칸(한자는 田자 칸)
+   COLOUR and TYPE: 산딸기색 띠, 따뜻한 종이색, 정답 초록·다시 주황 / Jua 제목, Noto Serif KR 한자, Gowun Dodum 본문
+   LAYOUT: 가로 태블릿은 카드-공책 두 칸, 세로·좁은 화면은 위아래 */
+:root{color-scheme:light dark;--bg:light-dark(#fff7ef,#1c1417);--paper:light-dark(#ffffff,#2a1f23);--ink:light-dark(#2b1d22,#f6ece8);--soft:light-dark(#8a6f77,#c4aeb4);--line:light-dark(#f0dcd2,#4a363d);--rasp:#d81b60;--rasp2:light-dark(#ffe1ec,#5a1f37);--ok:#159a6e;--ok2:light-dark(#dcf5ea,#173f31);--no:#e0612a;--sun:#ffc93c;--sun2:light-dark(#fff1c9,#4a3a12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:48px;border-radius:16px}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.j{font-family:Jua,"Gowun Dodum",sans-serif;font-weight:400}
+.h{font-family:"Noto Serif KR","Batang",serif;font-weight:900}
+.screen{display:none;min-height:100%;flex-direction:column}.screen.on{display:flex}
+.btn{background:var(--rasp);color:#fff;padding:12px 26px;font-family:Jua,sans-serif;font-size:24px;box-shadow:0 5px 0 #9c1146}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #9c1146}
+.btn.ghost{background:var(--paper);color:var(--ink);box-shadow:0 4px 0 var(--line);border:2px solid var(--line)}
+.btn.okb{background:var(--ok);box-shadow:0 5px 0 #0b6b4b}.btn.nob{background:var(--no);box-shadow:0 5px 0 #a33e12}
+.ic{width:48px;height:48px;display:grid;place-items:center;background:rgba(255,255,255,.18);color:#fff;border-radius:14px;padding:0}
+.ic svg{width:26px;height:26px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--rasp);color:#fff;padding:14px max(3vw,14px);display:flex;align-items:center;gap:12px}
+.top .tt{flex:1;font-size:26px;line-height:1.1}
+.top small{display:block;font-family:"Gowun Dodum";font-size:15px;opacity:.85}
+.hero{flex:1;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);padding:clamp(18px,3vw,40px) max(4vw,16px);align-items:center;max-width:1240px;margin:0 auto;width:100%}
+.fan{position:relative;aspect-ratio:1.25;max-height:52vh;margin:auto;width:100%}
+.fan .c{position:absolute;width:44%;aspect-ratio:.78;background:var(--paper);border:3px solid var(--line);border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:0 10px 0 var(--line)}
+.fan .c b{font-family:"Noto Serif KR",serif;font-weight:900;font-size:clamp(56px,8vw,110px);line-height:1;color:var(--rasp)}
+.fan .c span{font-family:Jua;font-size:clamp(15px,1.8vw,21px);color:var(--soft)}
+.fan .c.w b{color:var(--ok)}
+.fan .c:nth-child(1){left:4%;top:14%;transform:rotate(-9deg)}
+.fan .c:nth-child(2){left:28%;top:4%;transform:rotate(-2deg)}
+.fan .c:nth-child(3){left:52%;top:8%;transform:rotate(5deg)}
+.fan .c:nth-child(4){left:36%;top:44%;transform:rotate(11deg);width:36%}
+.hi h1{font-size:clamp(32px,4.4vw,50px);line-height:1.08;margin:0 0 10px;text-wrap:balance}
+.hi p{margin:0 0 18px;color:var(--soft)}
+.meter{background:var(--paper);border:2px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:20px}
+.meter .row{display:flex;justify-content:space-between;gap:10px;font-size:16px;flex-wrap:wrap}
+.bar{height:16px;background:var(--rasp2);border-radius:9px;overflow:hidden;margin-top:8px;display:flex}
+.bar i{display:block;height:100%;transition:width .5s}.bar .m{background:var(--ok)}.bar .p{background:var(--sun)}
+.keys{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:15px;color:var(--soft)}
+.keys i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-1px}
+.acts{display:flex;flex-wrap:wrap;gap:12px}
+.donemsg{display:none;background:var(--ok2);color:var(--ok);border-radius:16px;padding:12px 16px;margin-bottom:16px;font-family:Jua;font-size:22px}
+.maker{text-align:center;color:var(--soft);font-size:13px;padding:0 0 14px}
+@media(max-width:760px),(orientation:portrait) and (max-width:900px){.hero{grid-template-columns:1fr}.fan{max-height:34vh;max-width:460px}}
+</style>
+<section class="screen on" id="home">
+  <div class="top">
+    <div class="tt j">하루 네 글자 한자<small>7급 한자 50자 받아쓰기</small></div>
+    <button class="ic" data-act="all" aria-label="한자 모아보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button>
+    <button class="ic" data-act="fs" aria-label="전체 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+  <div class="hero">
+    <div class="fan" id="fan"></div>
+    <div class="hi">
+      <div class="donemsg" id="donemsg">오늘 공부 끝! 정말 잘했어요</div>
+      <h1 class="j" id="hTitle">오늘의 한자 시험</h1>
+      <p id="hSub"></p>
+      <div class="meter">
+        <div class="row"><b id="mRound">1바퀴째</b><span id="mCount"></span></div>
+        <div class="bar"><i class="m" id="bM" style="width:0"></i><i class="p" id="bP" style="width:0"></i></div>
+        <div class="keys"><span><i style="background:var(--ok)"></i>확실히 외움</span><span><i style="background:var(--sun)"></i>음뜻만 통과</span><span id="mDays"></span></div>
+      </div>
+      <div class="acts">
+        <button class="btn" id="startBtn" data-act="start">시작하기</button>
+        <button class="btn ghost" data-act="all">모아보기</button>
+      </div>
+    </div>
+  </div>
+  <div class="maker">v1.1 · 만든이 푸르이든</div>
+</section>
+
+<style>
+.steps{display:flex;gap:8px;flex:1;justify-content:center}
+.steps span{width:clamp(44px,7vw,70px);height:12px;border-radius:8px;background:rgba(255,255,255,.3)}
+.steps span.d{background:#fff}.steps span.n{background:var(--sun)}
+.stage{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(16px,2.6vw,34px);padding:clamp(16px,2.6vw,34px) max(3vw,14px);max-width:1240px;margin:0 auto;width:100%;align-items:stretch}
+.card{background:var(--paper);border:3px solid var(--line);border-radius:28px;box-shadow:0 10px 0 var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:54px 18px 18px;position:relative;min-height:300px;text-align:center}
+.card .badge{position:absolute;top:14px;left:16px;font-family:Jua;font-size:19px;padding:4px 14px;border-radius:30px;background:var(--rasp2);color:var(--rasp)}
+.card .badge.w{background:var(--ok2);color:var(--ok)}
+.card .ask{color:var(--soft);font-size:18px}
+.han{font-size:clamp(150px,24vw,290px);line-height:1;color:var(--ink);animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
+.panel{display:flex;flex-direction:column;justify-content:center;gap:16px}
+.hun{font-family:Jua;font-size:clamp(46px,6.6vw,80px);line-height:1.1;text-wrap:balance}
+.hun b{color:var(--rasp);font-weight:400}
+.hun .sl{color:var(--soft);font-size:.6em;padding:0 .15em}
+.exs{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.exs span{background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:6px 14px;font-size:21px}
+.lbl{color:var(--soft);font-size:16px}
+.row2{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center}
+.say{display:inline-flex;align-items:center;gap:8px;background:var(--rasp2);color:var(--rasp);padding:8px 18px;font-family:Jua;font-size:20px}
+.say svg{width:24px;height:24px}
+.pad{position:relative;flex:1;min-height:240px;background:var(--paper);border:3px dashed var(--line);border-radius:24px;overflow:hidden;touch-action:none}
+.pad.sq{flex:none;aspect-ratio:1;width:min(100%,58vh);min-height:0;margin:0 auto;border-style:solid}
+.pad canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.pad .hint{position:absolute;left:16px;top:12px;color:var(--soft);font-size:17px;pointer-events:none}
+.pad .mid{position:absolute;left:16px;right:16px;top:50%;border-top:2px dotted var(--line);pointer-events:none}
+.pad .vmid{position:absolute;top:16px;bottom:16px;left:50%;border-left:2px dotted var(--line);pointer-events:none}
+.ans{display:none;background:var(--ok2);border-radius:20px;padding:12px 18px;text-align:center}
+.ans.on{display:block;animation:pop .3s ease-out}
+.ans .hun{font-size:clamp(38px,5vw,60px)}
+.ans .han{font-size:clamp(110px,15vw,180px)}
+.foot{display:flex;justify-content:flex-end;gap:12px;padding:0 max(3vw,14px) clamp(16px,2.6vw,28px);max-width:1240px;margin:0 auto;width:100%;flex-wrap:wrap}
+@media(max-width:760px),(orientation:portrait) and (max-width:900px){.stage{grid-template-columns:1fr}.card{min-height:0}.han{font-size:clamp(130px,34vw,220px)}.pad{min-height:220px}.pad.sq{width:min(100%,46vh)}}
+</style>
+<section class="screen" id="study">
+  <div class="top">
+    <button class="ic" data-act="home" aria-label="처음 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></svg></button>
+    <div class="steps" id="steps"></div>
+    <button class="ic" data-act="fs" aria-label="전체 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+  <div class="stage" id="stage"></div>
+  <div class="foot" id="foot"></div>
+</section>
+
+<style>
+.fin{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:30px 16px;text-align:center}
+.stamp{width:clamp(170px,26vw,240px);aspect-ratio:1;border-radius:50%;border:8px solid var(--rasp);color:var(--rasp);display:grid;place-items:center;transform:rotate(-12deg);font-family:Jua;font-size:clamp(30px,4.4vw,42px);line-height:1.1;animation:stampin .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes stampin{from{transform:rotate(-12deg) scale(2);opacity:0}to{transform:rotate(-12deg) scale(1);opacity:1}}
+.fin h2{font-family:Jua;font-weight:400;font-size:clamp(32px,4.4vw,46px);margin:0}
+.minis{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.mini{background:var(--paper);border:3px solid var(--line);border-radius:18px;width:130px;padding:8px 4px}
+.mini .h{font-size:52px;line-height:1.1}.mini div{font-size:15px}.mini .t{font-family:Jua;font-size:15px}
+.mini.ok{border-color:var(--ok)}.mini.ok .t{color:var(--ok)}.mini.no{border-color:var(--no)}.mini.no .t{color:var(--no)}
+.notes{margin:0;padding:0;list-style:none;color:var(--soft)}
+</style>
+<section class="screen" id="done">
+  <div class="fin">
+    <div class="stamp">참<br>잘했어요</div>
+    <h2 id="fTitle">오늘 공부 끝!</h2>
+    <div class="minis" id="minis"></div>
+    <ul class="notes" id="fNote"></ul>
+    <div class="acts"><button class="btn" data-act="home">처음으로</button></div>
+  </div>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px;padding:clamp(16px,2.6vw,30px) max(3vw,14px);max-width:1240px;margin:0 auto;width:100%}
+.cell{background:var(--paper);border:3px solid var(--line);border-radius:18px;padding:8px 4px 6px;text-align:center}
+.cell .h{font-size:54px;line-height:1.15;display:block}
+.cell .k{font-size:15px;display:block;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.l2{border-color:var(--ok);background:var(--ok2)}.cell.l1{border-color:var(--sun);background:var(--sun2)}
+.legend{max-width:1240px;margin:0 auto;width:100%;padding:16px max(3vw,14px) 0;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;color:var(--soft)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px;border:2px solid}
+.legend .rst{margin-left:auto;background:transparent;color:var(--soft);text-decoration:underline;font-size:15px;min-height:44px}
+.modal{position:fixed;inset:0;background:rgba(30,10,20,.55);display:none;place-items:center;padding:18px;z-index:9}
+.modal.on{display:grid}
+.mbox{background:var(--bg);border-radius:28px;padding:24px;max-width:560px;width:100%;text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center}
+.mbox .han{font-size:clamp(130px,30vw,200px)}
+</style>
+<section class="screen" id="all">
+  <div class="top">
+    <button class="ic" data-act="home" aria-label="처음 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></svg></button>
+    <div class="tt j">7급 한자 50자 모아보기<small>글자를 누르면 크게 보여요</small></div>
+    <button class="ic" data-act="fs" aria-label="전체 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+  <div class="legend"><span id="aStat"></span><span><i style="border-color:var(--ok);background:var(--ok2)"></i>확실히 외움</span><span><i style="border-color:var(--sun);background:var(--sun2)"></i>음뜻만 통과</span><button class="rst" data-act="reset">처음부터 다시 하기</button></div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<div class="modal" id="modal"><div class="mbox" id="mbox"></div></div>
+<div class="modal" id="confirm"><div class="mbox"><div class="hun" style="font-size:30px">기록을 모두 지우고<br>처음부터 할까요?</div><div class="row2"><button class="btn nob" data-act="doReset">지우기</button><button class="btn ghost" data-act="closeC">아니요</button></div></div></div>
+
+<script>
+{
+// [한자, [[뜻, 음], ...], [예시 낱말]]
+const H=[
+["歌",[["노래","가"]],["유행가","교가"]],["口",[["입","구"]],["이목구비","식구"]],["旗",[["기","기"]],["백기","기수"]],["冬",[["겨울","동"]],["동면","춘하추동"]],["洞",[["골","동"],["밝을","통"]],["동네방네","통찰"]],
+["同",[["한가지","동"]],["동시","공동"]],["登",[["오를","등"]],["등장","등록"]],["來",[["올","래(내)"]],["장래희망","내일"]],["老",[["늙을","로(노)"]],["경로당","노소"]],["里",[["마을","리"]],["리","일사천리"]],
+["林",[["수풀","림(임)"]],["삼림","임야"]],["面",[["낯","면"]],["가면","면담"]],["命",[["목숨","명"]],["구명","사명"]],["文",[["글월","문"]],["문명","감상문"]],["問",[["물을","문"]],["의문","문안"]],
+["百",[["일백","백"]],["수백","백방"]],["夫",[["지아비","부"]],["농부","어부"]],["算",[["셈","산"]],["암산","산수"]],["色",[["빛","색"]],["염색","안색"]],["夕",[["저녁","석"]],["석양","조석"]],
+["所",[["바","소"]],["소원","소유"]],["少",[["적을","소"]],["소액","소수"]],["數",[["셈","수"]],["대다수","수년"]],["植",[["심을","식"]],["식물도감","식물원"]],["心",[["마음","심"]],["호기심","관심"]],
+["語",[["말씀","어"]],["단어","어투"]],["然",[["그럴","연"]],["우연","당연하다"]],["有",[["있을","유"]],["유해","유익"]],["育",[["기를","육"]],["육아","교육열"]],["邑",[["고을","읍"]],["읍내","도읍지"]],
+["入",[["들","입"]],["가입","입장하다"]],["字",[["글자","자"]],["한자","문자"]],["祖",[["할아버지","조"]],["선조","조부모"]],["住",[["살","주"]],["의식주","원주민"]],["主",[["임금","주"],["주인","주"]],["주제","주인공"]],
+["重",[["무거울","중"]],["존중","기중기"]],["地",[["땅","지"]],["농지","중심지"]],["紙",[["종이","지"]],["백지","표지"]],["川",[["내","천"]],["산천","인천"]],["千",[["일천","천"]],["천년","천자문"]],
+["天",[["하늘","천"]],["천적","천연"]],["草",[["풀","초"]],["초원","잡초"]],["村",[["마을","촌"]],["촌락","지구촌"]],["秋",[["가을","추"]],["중추절","춘추"]],["春",[["봄","춘"]],["춘풍","입춘"]],
+["出",[["날","출"]],["외출","출석"]],["便",[["편할","편"],["똥오줌","변"]],["편리","변기"]],["夏",[["여름","하"]],["하복","하계"]],["花",[["꽃","화"]],["국화","화초"]],["休",[["쉴","휴"]],["휴가","휴진"]]
+];
+const N=H.length,KEY='hanja4-v2',$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const range=()=>Array.from({length:N},(_,i)=>i);
+// lv: 0 = 아직, 1 = 음뜻 쓰기 통과(다음엔 한자 쓰기), 2 = 둘 다 통과(확실히 외움)
+const newRound=s=>{s.round++;s.queue=s.round===1?range():shuffle(range());s.lv=Array(N).fill(0);s.ready={};return s};
+const fresh=()=>newRound({round:0,queue:[],lv:[],ready:{},day:0,plan:null,stats:{},log:[],doneDate:''});
+let st;
+try{st=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){st=fresh()}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+
+const hunHTML=i=>H[i][1].map(([m,s])=>`${esc(m)} <b>${esc(s)}</b>`).join('<span class="sl">/</span>');
+const hunText=i=>H[i][1].map(([m,s])=>m+' '+s.replace(/\(.*\)/,'')).join(', ');
+const speak=t=>{try{const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=.85;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
+const spk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>';
+const count=v=>st.lv.filter(x=>x===v).length;
+
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));window.scrollTo(0,0)}
+
+// 하루 계획: 한자 쓰기(음뜻 통과한 글자) 2 + 음뜻 쓰기(아직인 글자) 2
+function newPlan(){
+  if(count(2)===N)newRound(st);
+  const dayNo=st.day+1;
+  const lv1=st.lv.map((v,i)=>v===1?i:-1).filter(i=>i>=0).sort((a,b)=>(st.ready[a]||0)-(st.ready[b]||0));
+  const ready=lv1.filter(i=>(st.ready[i]||0)<=dayNo);
+  const W=ready.slice(0,2),R=[];
+  while(R.length<4-W.length&&st.queue.length)R.push(st.queue.shift());
+  for(const i of ready)if(W.length+R.length<4&&!W.includes(i))W.push(i);
+  for(const i of lv1)if(W.length+R.length<4&&!W.includes(i))W.push(i);
+  st.plan={dayNo,step:0,items:[...R.map(i=>({i,t:'R'})),...W.map(i=>({i,t:'W'}))]};
+  save();
+}
+
+function home(){
+  const m=count(2),p=count(1);
+  $('mRound').textContent=st.round+'바퀴째'+(st.round>1?' (섞어서)':'');
+  $('mCount').textContent='외운 글자 '+m+' / '+N;
+  $('bM').style.width=(m/N*100)+'%';$('bP').style.width=(p/N*100)+'%';
+  $('mDays').textContent='공부한 날 '+st.day+'일';
+  const doneToday=st.doneDate===today()&&!st.plan;
+  $('donemsg').style.display=doneToday?'block':'none';
+  $('hTitle').textContent=st.plan?'하던 시험을 이어서 해요':doneToday?'더 하고 싶으면 4글자 더!':'오늘의 한자 시험';
+  $('hSub').textContent=st.plan?(st.plan.step+1)+'번째 문제부터 다시 시작해요.':'한자를 보고 뜻과 음을 쓰고, 뜻과 음을 보고 한자를 써요. 둘 다 맞히면 외운 글자!';
+  $('startBtn').textContent=st.plan?'이어서 하기':doneToday?'4글자 더 하기':'시작하기';
+  const kinds=st.plan?st.plan.items.map(x=>x.t):['R','R','W','W'];
+  $('fan').innerHTML=kinds.map(t=>`<div class="c${t==='W'?' w':''}"><b>?</b><span>${t==='W'?'한자 쓰기':'음뜻 쓰기'}</span></div>`).join('');
+  show('home');
+}
+
+let pad=null;
+function step(){
+  const p=st.plan,it=p.items[p.step],[ch,,ex]=H[it.i];
+  $('steps').innerHTML=p.items.map((_,k)=>`<span class="${k<p.step?'d':k===p.step?'n':''}"></span>`).join('');
+  const stage=$('stage');
+  if(it.t==='R'){
+    stage.innerHTML=`<div class="card"><span class="badge">음뜻 쓰기 ${p.step+1}</span><div class="han h">${esc(ch)}</div><div class="ask">이 한자의 뜻과 음은?</div></div>
+    <div class="panel"><div class="pad" id="pad"><div class="mid"></div><span class="hint">뜻과 음을 손가락으로 써 보세요</span><canvas id="cv"></canvas></div>
+    <div class="ans" id="ans"><div class="lbl">정답</div><div class="hun">${hunHTML(it.i)}</div></div></div>`;
+  }else{
+    stage.innerHTML=`<div class="card"><span class="badge w">한자 쓰기 ${p.step+1}</span><div class="ask">이 뜻과 음을 가진 한자를 써 보세요</div><div class="hun">${hunHTML(it.i)}</div>
+    <div class="exs">${ex.map(w=>`<span>${esc(w)}</span>`).join('')}</div><button class="say" data-act="say">${spk}읽어 주기</button>
+    <div class="ans" id="ans"><div class="lbl">정답</div><div class="han h">${esc(ch)}</div></div></div>
+    <div class="panel"><div class="pad sq" id="pad"><div class="mid"></div><div class="vmid"></div><span class="hint">한자를 써 보세요</span><canvas id="cv"></canvas></div></div>`;
+    setTimeout(()=>speak(hunText(it.i)),350);
+  }
+  $('foot').innerHTML=`<button class="btn ghost" data-act="clear">지우기</button><button class="btn" data-act="reveal">정답 보기</button>`;
+  pad=initPad($('cv'));
+  show('study');
+}
+
+function initPad(cv){
+  const ctx=cv.getContext('2d');let draw=false,last=null;
+  const fit=()=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;if(!r.width)return;const img=cv.width>1?cv.toDataURL():null;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=Math.max(6,r.width/70);ctx.strokeStyle=getComputedStyle(document.body).color;if(img){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,r.width,r.height);im.src=img}};
+  requestAnimationFrame(fit);
+  const ro=new ResizeObserver(()=>fit());ro.observe(cv);
+  const pt=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+  cv.onpointerdown=e=>{draw=true;last=pt(e);cv.setPointerCapture(e.pointerId);ctx.beginPath();ctx.arc(last[0],last[1],ctx.lineWidth/2,0,7);ctx.fillStyle=ctx.strokeStyle;ctx.fill();const h=cv.parentNode.querySelector('.hint');if(h)h.style.display='none'};
+  cv.onpointermove=e=>{if(!draw)return;const p=pt(e);ctx.beginPath();ctx.moveTo(last[0],last[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();last=p};
+  cv.onpointerup=cv.onpointercancel=()=>{draw=false};
+  return{clear:()=>ctx.clearRect(0,0,cv.width,cv.height),ro};
+}
+
+function mark(ok){
+  const p=st.plan,it=p.items[p.step],i=it.i,s=st.stats[i]||(st.stats[i]={r:[0,0],w:[0,0]});
+  if(it.t==='R'){s.r[ok?0:1]++;if(ok){st.lv[i]=1;st.ready[i]=p.dayNo+1}else st.queue.splice(Math.min(4,st.queue.length),0,i)}
+  else{s.w[ok?0:1]++;if(ok){st.lv[i]=2;delete st.ready[i]}else st.ready[i]=p.dayNo+1}
+  it.ok=ok;next();
+}
+function next(){
+  const p=st.plan;if(pad){pad.ro.disconnect();pad=null}
+  if(p.step<p.items.length-1){p.step++;save();step();return}
+  st.day=p.dayNo;st.doneDate=today();
+  st.log.push({d:today(),n:p.dayNo,c:p.items.map(x=>[x.i,x.t,x.ok?1:0])});
+  st.plan=null;save();finish(p);
+}
+function finish(p){
+  $('fTitle').textContent=p.dayNo+'일째 공부 끝!';
+  $('minis').innerHTML=p.items.map(x=>{const t=x.t==='R'?'음뜻 쓰기':'한자 쓰기',r=x.ok?(x.t==='W'?'외웠어요!':'통과'):'다시';
+    return `<div class="mini ${x.ok?'ok':'no'}"><div class="t">${t} ${r}</div><div class="h">${esc(H[x.i][0])}</div><div>${esc(hunText(x.i))}</div></div>`}).join('');
+  const n=[];
+  if(p.items.some(x=>x.t==='R'&&x.ok))n.push('음뜻을 맞힌 글자는 다음에 한자 쓰기로 나와요.');
+  if(p.items.some(x=>x.t==='W'&&x.ok))n.push('한자까지 쓴 글자는 확실히 외운 글자예요.');
+  if(p.items.some(x=>!x.ok))n.push('틀린 글자는 곧 다시 나와요.');
+  if(count(2)===N)n.push('50자를 모두 외웠어요! 다음엔 섞어서 한 바퀴 더 해요.');
+  $('fNote').innerHTML=n.map(t=>`<li>${esc(t)}</li>`).join('');
+  show('done');
+}
+
+function all(){
+  $('aStat').textContent=st.round+'바퀴째 · 외운 글자 '+count(2)+'자';
+  $('grid').innerHTML=H.map((h,i)=>`<button class="cell${st.lv[i]===2?' l2':st.lv[i]===1?' l1':''}" data-act="open" data-i="${i}"><span class="h">${esc(h[0])}</span><span class="k">${esc(hunText(i))}</span></button>`).join('');
+  show('all');
+}
+function open(i){
+  $('mbox').innerHTML=`<div class="han h">${esc(H[i][0])}</div><div class="hun">${hunHTML(i)}</div><div class="exs">${H[i][2].map(w=>`<span>${esc(w)}</span>`).join('')}</div><div class="row2"><button class="say" data-act="sayI" data-i="${i}">${spk}읽어 주기</button><button class="btn ghost" data-act="closeM">닫기</button></div>`;
+  $('modal').classList.add('on');speak(hunText(i));
+}
+
+async function fs(){
+  const d=document,el=d.documentElement;
+  try{if(d.fullscreenElement||d.webkitFullscreenElement){await (d.exitFullscreen||d.webkitExitFullscreen).call(d)}else{await (el.requestFullscreen||el.webkitRequestFullscreen).call(el)}}catch(e){}
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act;
+  if(a==='start'){if(!st.plan)newPlan();step()}
+  else if(a==='home'){if(pad){pad.ro.disconnect();pad=null}home()}
+  else if(a==='say')speak(hunText(st.plan.items[st.plan.step].i));
+  else if(a==='clear')pad&&pad.clear();
+  else if(a==='reveal'){$('ans').classList.add('on');const it=st.plan.items[st.plan.step];if(it.t==='R')speak(hunText(it.i));
+    $('foot').innerHTML=`<button class="btn nob" data-act="no">틀렸어요</button><button class="btn okb" data-act="ok">맞았어요</button>`}
+  else if(a==='ok')mark(true);else if(a==='no')mark(false);
+  else if(a==='all')all();
+  else if(a==='open')open(+b.dataset.i);
+  else if(a==='sayI')speak(hunText(+b.dataset.i));
+  else if(a==='closeM')$('modal').classList.remove('on');
+  else if(a==='fs')fs();
+  else if(a==='reset')$('confirm').classList.add('on');
+  else if(a==='closeC')$('confirm').classList.remove('on');
+  else if(a==='doReset'){st=fresh();save();$('confirm').classList.remove('on');home()}
+});
+$('modal').addEventListener('click',e=>{if(e.target.id==='modal')e.target.classList.remove('on')});
+home();
+}
+</script>
+</body>
+</html>
