@@ -29,6 +29,8 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .btn.okb{background:var(--ok);box-shadow:0 5px 0 #0b6b4b}.btn.nob{background:var(--no);box-shadow:0 5px 0 #a33e12}
 .ic{width:48px;height:48px;display:grid;place-items:center;background:rgba(255,255,255,.18);color:#fff;border-radius:14px;padding:0}
 .ic svg{width:26px;height:26px}
+.ic.fsb{width:auto;padding:0 14px;gap:6px;display:flex;align-items:center;font-family:Jua,sans-serif;font-size:17px;white-space:nowrap}
+html,body{overscroll-behavior:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -65,7 +67,7 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
   <div class="top">
     <div class="tt j">하루 네 글자 한자<small>7급 한자 50자 받아쓰기</small></div>
     <button class="ic" data-act="all" aria-label="한자 모아보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button>
-    <button class="ic" data-act="fs" aria-label="전체 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="ic fsb" data-act="fs"></button>
   </div>
   <div class="hero">
     <div class="fan" id="fan"></div>
@@ -84,7 +86,7 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
       </div>
     </div>
   </div>
-  <div class="maker">v1.12 · 만든이 푸르이든</div>
+  <div class="maker">v1.2 · 만든이 푸르이든</div>
 </section>
 
 <style>
@@ -119,6 +121,9 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .ans{display:none;background:var(--ok2);border-radius:20px;padding:12px 18px;text-align:center}
 .ans.on{display:block;animation:pop .3s ease-out}
 .ans .hun{font-size:clamp(38px,5vw,60px)}
+.ans.bad{background:var(--rasp2)}
+.verd{font-family:Jua;font-size:clamp(22px,2.6vw,28px);color:var(--ok)}.ans.bad .verd{color:var(--rasp)}
+.verd small{display:block;font-family:"Gowun Dodum";font-size:17px;color:var(--soft)}
 .ans .han{font-size:clamp(110px,15vw,180px)}
 .foot{display:flex;justify-content:flex-end;gap:12px;padding:0 max(3vw,14px) clamp(16px,2.6vw,28px);max-width:1240px;margin:0 auto;width:100%;flex-wrap:wrap}
 @media(max-width:760px),(orientation:portrait) and (max-width:900px){.stage{grid-template-columns:1fr}.card{min-height:0}.han{font-size:clamp(130px,34vw,220px)}.pad{min-height:220px}.pad.sq{width:min(100%,46vh)}}
@@ -127,7 +132,7 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
   <div class="top">
     <button class="ic" data-act="home" aria-label="처음 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></svg></button>
     <div class="steps" id="steps"></div>
-    <button class="ic" data-act="fs" aria-label="전체 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="ic fsb" data-act="fs"></button>
   </div>
   <div class="stage" id="stage"></div>
   <div class="foot" id="foot"></div>
@@ -172,7 +177,7 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
   <div class="top">
     <button class="ic" data-act="home" aria-label="처음 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></svg></button>
     <div class="tt j">7급 한자 50자 모아보기<small>글자를 누르면 크게 보여요</small></div>
-    <button class="ic" data-act="fs" aria-label="전체 화면"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="ic fsb" data-act="fs"></button>
   </div>
   <div class="legend"><span id="aStat"></span><span><i style="border-color:var(--ok);background:var(--ok2)"></i>확실히 외움</span><span><i style="border-color:var(--sun);background:var(--sun2)"></i>한 가지만 통과</span><button class="rst" data-act="reset">처음부터 다시 하기</button></div>
   <div class="grid" id="grid"></div>
@@ -250,37 +255,38 @@ function home(){
   show('home');
 }
 
-let pad=null;
+let pad=null,grading=false,judged=null;
 function step(){
+  grading=false;judged=null;
   const p=st.plan,it=p.items[p.step],[ch,,ex]=H[it.i];
   $('steps').innerHTML=p.items.map((_,k)=>`<span class="${k<p.step?'d':k===p.step?'n':''}"></span>`).join('');
   const stage=$('stage');
   if(it.t==='R'){
     stage.innerHTML=`<div class="card"><span class="badge">음뜻 쓰기 ${p.step+1}</span><div class="han h">${esc(ch)}</div><div class="ask">이 한자의 뜻과 음은?</div></div>
     <div class="panel"><div class="pad" id="pad"><div class="split"></div><span class="tg">뜻</span><span class="tg r">음</span><canvas id="cv"></canvas></div>
-    <div class="ans" id="ans"><div class="lbl">정답</div><div class="hun">${hunHTML(it.i)}</div></div></div>`;
+    <div class="ans" id="ans"><div class="verd" id="verd"></div><div class="lbl">정답</div><div class="hun">${hunHTML(it.i)}</div></div></div>`;
   }else{
     stage.innerHTML=`<div class="card"><span class="badge w">한자 쓰기 ${p.step+1}</span><div class="ask">이 뜻과 음을 가진 한자를 써 보세요</div><div class="hun">${hunHTML(it.i)}</div>
     <div class="exs">${ex.map(w=>`<span>${esc(w)}</span>`).join('')}</div><button class="say" data-act="say">${spk}읽어 주기</button>
-    <div class="ans" id="ans"><div class="lbl">정답</div><div class="han h">${esc(ch)}</div></div></div>
+    <div class="ans" id="ans"><div class="verd" id="verd"></div><div class="lbl">정답</div><div class="han h">${esc(ch)}</div></div></div>
     <div class="panel"><div class="pad sq" id="pad"><div class="mid"></div><div class="vmid"></div><span class="hint">한자를 써 보세요</span><canvas id="cv"></canvas></div></div>`;
     setTimeout(()=>speak(hunText(it.i)),350);
   }
-  $('foot').innerHTML=`<button class="btn ghost" data-act="clear">지우기</button><button class="btn" data-act="reveal">정답 보기</button>`;
+  $('foot').innerHTML=`<button class="btn ghost" data-act="clear">지우기</button><button class="btn" data-act="grade">채점하기</button>`;
   pad=initPad($('cv'));
   show('study');
 }
 
 function initPad(cv){
-  const ctx=cv.getContext('2d');let draw=false,last=null;
+  const ctx=cv.getContext('2d');let draw=false,last=null,t0=0;const strokes=[];
   const fit=()=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;if(!r.width)return;const img=cv.width>1?cv.toDataURL():null;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=Math.max(6,r.width/70);ctx.strokeStyle=getComputedStyle(document.body).color;if(img){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,r.width,r.height);im.src=img}};
   requestAnimationFrame(fit);
   const ro=new ResizeObserver(()=>fit());ro.observe(cv);
   const pt=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  cv.onpointerdown=e=>{draw=true;last=pt(e);cv.setPointerCapture(e.pointerId);ctx.beginPath();ctx.arc(last[0],last[1],ctx.lineWidth/2,0,7);ctx.fillStyle=ctx.strokeStyle;ctx.fill();const h=cv.parentNode.querySelector('.hint');if(h)h.style.display='none'};
-  cv.onpointermove=e=>{if(!draw)return;const p=pt(e);ctx.beginPath();ctx.moveTo(last[0],last[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();last=p};
+  cv.onpointerdown=e=>{if(grading||judged!==null)return;draw=true;last=pt(e);if(!t0)t0=Date.now();strokes.push([[last[0]],[last[1]],[0]]);cv.setPointerCapture(e.pointerId);ctx.beginPath();ctx.arc(last[0],last[1],ctx.lineWidth/2,0,7);ctx.fillStyle=ctx.strokeStyle;ctx.fill();const h=cv.parentNode.querySelector('.hint');if(h)h.style.display='none'};
+  cv.onpointermove=e=>{if(!draw)return;const p=pt(e),k=strokes[strokes.length-1];k[0].push(p[0]);k[1].push(p[1]);k[2].push(Date.now()-t0);ctx.beginPath();ctx.moveTo(last[0],last[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();last=p};
   cv.onpointerup=cv.onpointercancel=()=>{draw=false};
-  return{clear:()=>ctx.clearRect(0,0,cv.width,cv.height),ro};
+  return{clear:()=>{if(grading||judged!==null)return;ctx.clearRect(0,0,cv.width,cv.height);strokes.length=0},strokes,size:()=>cv.getBoundingClientRect(),ro};
 }
 
 function mark(ok){
@@ -319,9 +325,57 @@ function open(i){
   $('modal').classList.add('on');speak(hunText(i));
 }
 
+// 손글씨 인식(Google 입력 도구). 안 되면 직접 고르기로 바뀜
+const HW=['https://inputtools.google.com/request?ime=handwriting&app=mobilesearch&cs=1&oe=UTF-8','https://www.google.com.tw/inputtools/request?ime=handwriting&app=mobilesearch&cs=1&oe=UTF-8'];
+async function recog(ink,w,h,lang){
+  const body=JSON.stringify({options:'enable_pre_space',requests:[{writing_guide:{writing_area_width:Math.round(w),writing_area_height:Math.round(h)},ink,language:lang,max_num_of_results:10,max_completions:0}]});
+  let err;
+  for(const u of HW){try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),8000);
+    const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body,signal:ac.signal});clearTimeout(tm);
+    const j=await r.json();if(j[0]!=='SUCCESS')throw new Error('fail');return ((j[1]&&j[1][0]&&j[1][0][1])||[]).map(x=>String(x).replace(/\s/g,''))}catch(e){err=e}}
+  throw err;
+}
+const variants=s=>{const m=s.match(/^(.+)\((.+)\)$/);return m?[m[1],m[2]]:[s]};
+async function judge(it,pd){
+  const ink=pd.strokes.map(k=>[k[0].slice(),k[1].slice(),k[2].slice()]),r=pd.size();
+  if(it.t==='W'){
+    const [a,b]=await Promise.all([recog(ink,r.width,r.height,'zh_TW'),recog(ink,r.width,r.height,'ja').catch(()=>[])]);
+    return{ok:a.includes(H[it.i][0])||b.includes(H[it.i][0]),read:a[0]||''};
+  }
+  const cut=r.width*.64,mx=k=>k[0].reduce((x,y)=>x+y,0)/k[0].length;
+  const L=ink.filter(k=>mx(k)<cut),R=ink.filter(k=>mx(k)>=cut);
+  const [m,sd,all]=await Promise.all([L.length?recog(L,r.width,r.height,'ko'):[],R.length?recog(R,r.width,r.height,'ko'):[],recog(ink,r.width,r.height,'ko')]);
+  const ok=H[it.i][1].some(([mm,ss])=>variants(ss).some(v=>(m.includes(mm)&&sd.includes(v))||all.includes(mm+v)));
+  return{ok,read:((m[0]||'')+' '+(sd[0]||'')).trim()||all[0]||''};
+}
+function showJudge(it){
+  const ok=judged;$('ans').classList.add('on');$('ans').classList.toggle('bad',!ok);
+  $('verd').innerHTML=ok?'딩동댕! 맞았어요':'아쉬워요, 다시 외워 봐요'+(lastRead?`<small>이렇게 읽었어요: ${esc(lastRead)}</small>`:'');
+  $('foot').innerHTML=(ok?'':'<button class="btn ghost" data-act="fix">맞게 썼어요</button>')+'<button class="btn" data-act="go">다음</button>';
+}
+let lastRead='';
+async function grade(){
+  if(grading||judged!==null||!pad)return;
+  const it=st.plan.items[st.plan.step],pd=pad;
+  if(!pd.strokes.length){speak('먼저 써 보세요');return}
+  grading=true;$('foot').innerHTML='<button class="btn ghost" disabled>채점하는 중…</button>';
+  try{const r=await judge(it,pd);if(pad!==pd)return;grading=false;judged=r.ok;lastRead=r.read;showJudge(it);speak((r.ok?'맞았어요. ':'')+(it.t==='R'||!r.ok?hunText(it.i):''))}
+  catch(e){if(pad!==pd)return;grading=false;judged=false;$('ans').classList.add('on');
+    $('verd').innerHTML='<small>자동 채점이 안 돼요. 정답을 보고 골라 주세요.</small>';
+    $('foot').innerHTML='<button class="btn nob" data-act="no">틀렸어요</button><button class="btn okb" data-act="ok">맞았어요</button>'}
+}
+
+// 전체 화면: 버튼으로만 켜고 끔. 손가락 동작으로 풀리면 다음 터치 때 다시 켬
+let wantFs=false;try{wantFs=localStorage.getItem('hanja4-fs')==='1'}catch(e){}
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const fsOn=()=>{const el=document.documentElement;try{const r=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(r&&r.catch)r.catch(()=>{})}catch(e){}};
+const fsIcons=()=>{document.querySelectorAll('[data-act=fs]').forEach(b=>{b.innerHTML=wantFs?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>원래 화면':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>전체 화면'})};
+['pointerup','click'].forEach(ev=>document.addEventListener(ev,e=>{if(wantFs&&!fsEl()&&!e.target.closest('[data-act=fs]'))fsOn()},true));
+fsIcons();
 async function fs(){
-  const d=document,el=d.documentElement;
-  try{if(d.fullscreenElement||d.webkitFullscreenElement){await (d.exitFullscreen||d.webkitExitFullscreen).call(d)}else{await (el.requestFullscreen||el.webkitRequestFullscreen).call(el)}}catch(e){}
+  wantFs=!wantFs;try{localStorage.setItem('hanja4-fs',wantFs?'1':'0')}catch(e){}fsIcons();
+  if(wantFs){fsOn();return}
+  try{if(fsEl())await (document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}
 }
 
 document.addEventListener('click',e=>{
@@ -331,9 +385,10 @@ document.addEventListener('click',e=>{
   else if(a==='home'){if(pad){pad.ro.disconnect();pad=null}home()}
   else if(a==='say')speak(hunText(st.plan.items[st.plan.step].i));
   else if(a==='clear')pad&&pad.clear();
-  else if(a==='reveal'){$('ans').classList.add('on');const it=st.plan.items[st.plan.step];if(it.t==='R')speak(hunText(it.i));
-    $('foot').innerHTML=`<button class="btn nob" data-act="no">틀렸어요</button><button class="btn okb" data-act="ok">맞았어요</button>`}
-  else if(a==='ok')mark(true);else if(a==='no')mark(false);
+  else if(a==='grade')grade();
+  else if(a==='fix'){judged=true;showJudge(st.plan.items[st.plan.step])}
+  else if(a==='go'){const j=judged;judged=null;mark(!!j)}
+  else if(a==='ok'){judged=null;mark(true)}else if(a==='no'){judged=null;mark(false)}
   else if(a==='all')all();
   else if(a==='open')open(+b.dataset.i);
   else if(a==='sayI')speak(hunText(+b.dataset.i));
