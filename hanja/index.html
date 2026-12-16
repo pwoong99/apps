@@ -61,6 +61,11 @@ html,body{overscroll-behavior:none}
 .acts{display:flex;flex-wrap:wrap;gap:12px}
 .donemsg{display:none;background:var(--ok2);color:var(--ok);border-radius:16px;padding:12px 16px;margin-bottom:16px;font-family:Jua;font-size:22px}
 .maker{text-align:center;color:var(--soft);font-size:13px;padding:0 0 14px}
+.nextb{margin-top:22px;text-align:left}.nextb h3{font-family:Jua;font-weight:400;font-size:24px;margin:0 0 10px}
+.nchips{display:flex;flex-wrap:wrap;gap:10px}
+.nchip{background:var(--paper);border:2px solid var(--line);border-radius:16px;padding:6px 14px 6px 10px;display:flex;align-items:center;gap:10px;text-align:left;font-size:16px;line-height:1.3}
+.nchip .h{font-size:36px;line-height:1}.nchip small{display:block;font-size:13px;color:var(--soft)}
+.nnote{margin:10px 0 0;color:var(--soft);font-size:15px}
 @media(max-width:760px),(orientation:portrait) and (max-width:900px){.hero{grid-template-columns:1fr}.fan{max-height:34vh;max-width:460px}}
 </style>
 <section class="screen on" id="home">
@@ -84,9 +89,10 @@ html,body{overscroll-behavior:none}
         <button class="btn" id="startBtn" data-act="start">시작하기</button>
         <button class="btn ghost" data-act="all">모아보기</button>
       </div>
+      <div id="nextBox"></div>
     </div>
   </div>
-  <div class="maker">v1.3 · 만든이 푸르이든</div>
+  <div class="maker">v1.4 · 만든이 푸르이든 <span id="cloudTxt"></span></div>
 </section>
 
 <style>
@@ -160,6 +166,7 @@ html,body{overscroll-behavior:none}
     <h2 id="fTitle">오늘 공부 끝!</h2>
     <div class="minis" id="minis"></div>
     <ul class="notes" id="fNote"></ul>
+    <div id="fNext" style="max-width:820px;width:100%"></div>
     <div class="acts"><button class="btn" data-act="home">처음으로</button></div>
   </div>
 </section>
@@ -169,6 +176,7 @@ html,body{overscroll-behavior:none}
 .cell{background:var(--paper);border:3px solid var(--line);border-radius:18px;padding:8px 4px 6px;text-align:center}
 .cell .h{font-size:54px;line-height:1.15;display:block}
 .cell .k{font-size:15px;display:block;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell{position:relative}.cell .nx{position:absolute;top:4px;right:6px;font-family:Jua;font-size:13px;background:var(--rasp);color:#fff;border-radius:8px;padding:0 7px}
 .cell.l2{border-color:var(--ok);background:var(--ok2)}.cell.l1{border-color:var(--sun);background:var(--sun2)}
 .legend{max-width:1240px;margin:0 auto;width:100%;padding:16px max(3vw,14px) 0;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;color:var(--soft)}
 .legend i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px;border:2px solid}
@@ -217,21 +225,52 @@ const newRound=s=>{s.round++;s.queue=s.round===1?range():shuffle(range());s.wq=s
 const fresh=()=>newRound({round:0,queue:[],wq:[],ro:[],wo:[],ready:{},day:0,plan:null,stats:{},log:[],doneDate:''});
 let st;
 try{st=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){st=fresh()}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const save=()=>{st.savedAt=Date.now();saveLocal();pushLater()};
+// ── 어느 기기에서나 같은 진도: webapp-hub Firebase의 hanja_progress 문서 하나에 저장 ──
+var cloud={db:null,api:null,ready:false,timer:0};
+const CFG={apiKey:"AIzaSyD4CIUitbAtrNVc9rwnojFrTPlljwzp1l4",authDomain:"webapp-hub-64b0d.firebaseapp.com",projectId:"webapp-hub-64b0d",storageBucket:"webapp-hub-64b0d.firebasestorage.app",messagingSenderId:"114748294567",appId:"1:114748294567:web:306ff643b1c06c282fe282"};
+const DOC='kid-dc104d77c90b1efc',FBV='https://www.gstatic.com/firebasejs/10.12.2/';
+function setCloud(k){const el=document.getElementById('cloudTxt');if(el)el.textContent={ok:'· 기록: 어느 기기에서나 이어서',err:'· 기록: 이 기기에만 저장 중',wait:'· 기록 불러오는 중…'}[k]||''}
+function pushLater(){clearTimeout(cloud.timer);cloud.timer=setTimeout(push,700)}
+async function push(){
+  if(!cloud.ready)return;
+  try{await cloud.api.setDoc(cloud.api.doc(cloud.db,'hanja_progress',DOC),{state:JSON.stringify(st),savedAt:st.savedAt||Date.now()});st.cloud=1;saveLocal();setCloud('ok')}
+  catch(e){setCloud('err')}
+}
+async function pull(){
+  const snap=await cloud.api.getDoc(cloud.api.doc(cloud.db,'hanja_progress',DOC));
+  if(!snap.exists()){if(st.day>0||st.plan)await push();else setCloud('ok');return}
+  const d=snap.data();let r;try{r=JSON.parse(d.state)}catch(e){setCloud('err');return}
+  const rs=d.savedAt||0,ls=st.savedAt||0;
+  const useRemote=st.cloud?rs>ls:((r.day||0)>(st.day||0)||((r.day||0)===(st.day||0)&&rs>=ls));
+  if(useRemote){
+    if(rs===ls){setCloud('ok');return}
+    if(document.querySelector('#study.on'))return;
+    st=r;st.cloud=1;st.savedAt=rs;fix();saveLocal();setCloud('ok');
+    if(document.querySelector('#home.on'))home();else if(document.querySelector('#all.on'))all();
+  }else if(rs!==ls)await push();else setCloud('ok');
+}
+(async()=>{setCloud('wait');try{const [a,f]=await Promise.all([import(FBV+'firebase-app.js'),import(FBV+'firebase-firestore.js')]);
+  cloud.db=f.getFirestore(a.initializeApp(CFG,'hanja'));cloud.api=f;cloud.ready=true;await pull()}catch(e){setCloud('err')}})();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cloud.ready)pull().catch(()=>setCloud('err'))});
 
 const hunHTML=i=>H[i][1].map(([m,s])=>`${esc(m)} <b>${esc(s)}</b>`).join('<span class="sl">/</span>');
 const hunText=i=>H[i][1].map(([m,s])=>m+' '+s.replace(/\(.*\)/,'')).join(', ');
 const speak=t=>{try{const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=.85;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
 const spk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>';
-if(st.lv&&!st.ro){st.ro=st.lv.map(v=>v>=1?1:0);st.wo=st.lv.map(v=>v===2?1:0);st.wq=range().filter(i=>!st.wo[i]);delete st.lv;save()}
-if(!st.rf){st.rf=Array(N).fill(0);st.wf=Array(N).fill(0);st.rv={};save()}
+function fix(){
+  if(st.lv&&!st.ro){st.ro=st.lv.map(v=>v>=1?1:0);st.wo=st.lv.map(v=>v===2?1:0);st.wq=range().filter(i=>!st.wo[i]);delete st.lv}
+  if(!st.rf){st.rf=Array(N).fill(0);st.wf=Array(N).fill(0);st.rv={}}
+}
+fix();saveLocal();
 const lvOf=i=>st.ro[i]+st.wo[i];
 const count=v=>range().filter(i=>lvOf(i)===v).length;
 
 function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));window.scrollTo(0,0)}
 
 // 하루 계획: 한자 쓰기(음뜻 통과한 글자) 2 + 음뜻 쓰기(아직인 글자) 2
-function newPlan(){
+function buildPlan(){
   if(count(2)===N)newRound(st);
   const dayNo=st.day+1;
   const R=[],W=[],ok=i=>!R.includes(i)&&!W.includes(i),due=i=>(st.ready[i]||0)<=dayNo,byReady=(a,b)=>(st.ready[a]||0)-(st.ready[b]||0);
@@ -251,8 +290,7 @@ function newPlan(){
   // 복습 읽기: 외운 글자 중 가장 오래 안 본 2개
   const V=range().filter(i=>st.ro[i]&&st.wo[i]&&ok(i)).sort((a,b)=>(st.rv[a]||0)-(st.rv[b]||0)||Math.random()-.5).slice(0,2);
   const opts=i=>shuffle([i,...shuffle(range().filter(x=>x!==i&&hunText(x)!==hunText(i))).slice(0,3)]);
-  st.plan={dayNo,step:0,items:[...R.map(i=>({i,t:'R'})),...W.map(i=>({i,t:'W'})),...V.map(i=>({i,t:'V',o:opts(i)}))]};
-  save();
+  return {dayNo,step:0,items:[...R.map(i=>({i,t:'R'})),...W.map(i=>({i,t:'W'})),...V.map(i=>({i,t:'V',o:opts(i)}))]};
 }
 
 function home(){
@@ -269,6 +307,8 @@ function home(){
   const kinds=(st.plan?st.plan.items.map(x=>x.t):['R','R','W','W']).filter(t=>t!=='V');
   $('fan').innerHTML=kinds.slice(0,4).map(t=>`<div class="c${t==='W'?' w':''}"><b>?</b><span>${t==='W'?'한자 쓰기':'음뜻 쓰기'}</span></div>`).join('');
   if(!st.plan&&m)$('hSub').textContent+=' 외운 글자는 복습 읽기로 다시 확인해요.';
+  if(doneToday&&!st.next){st.next=buildPlan();save()}
+  $('nextBox').innerHTML=doneToday?nextHTML('내일 공부할 글자'):'';
   show('home');
 }
 
@@ -323,7 +363,12 @@ function next(){
   if(p.step<p.items.length-1){p.step++;save();step();return}
   st.day=p.dayNo;st.doneDate=today();
   st.log.push({d:today(),n:p.dayNo,c:p.items.map(x=>[x.i,x.t,x.ok?1:0])});
-  st.plan=null;save();finish(p);
+  st.plan=null;st.next=buildPlan();save();finish(p);
+}
+const TN={R:'음뜻 쓰기',W:'한자 쓰기',V:'복습 읽기'};
+function nextHTML(title){
+  const q=st.next;if(!q||!q.items.length)return '';
+  return `<div class="nextb"><h3>${esc(title)}</h3><div class="nchips">${q.items.map(x=>`<button class="nchip" data-act="open" data-i="${x.i}"><b class="h">${esc(H[x.i][0])}</b><span><small>${TN[x.t]}</small>${esc(hunText(x.i))}</span></button>`).join('')}</div><p class="nnote">미리 한 번 읽어 보고 오면 좋아요. 글자를 누르면 크게 보여요.</p></div>`;
 }
 function finish(p){
   $('fTitle').textContent=p.dayNo+'일째 공부 끝!';
@@ -336,12 +381,14 @@ function finish(p){
   if(p.items.some(x=>!x.ok&&x.t==='V'))n.push('복습 읽기에서 틀린 글자는 다음 날 음뜻 쓰기로 다시 확인해요.');
   if(count(2)===N)n.push('50자를 모두 외웠어요! 다음엔 섞어서 한 바퀴 더 해요.');
   $('fNote').innerHTML=n.map(t=>`<li>${esc(t)}</li>`).join('');
+  $('fNext').innerHTML=nextHTML('내일 공부할 글자');
   show('done');
 }
 
 function all(){
   $('aStat').textContent=st.round+'바퀴째 · 외운 글자 '+count(2)+'자';
-  $('grid').innerHTML=H.map((h,i)=>`<button class="cell${lvOf(i)===2?' l2':lvOf(i)===1?' l1':''}" data-act="open" data-i="${i}"><span class="h">${esc(h[0])}</span><span class="k">${esc(hunText(i))}</span></button>`).join('');
+  const nx=new Set(st.next?st.next.items.map(x=>x.i):[]);
+  $('grid').innerHTML=H.map((h,i)=>`<button class="cell${lvOf(i)===2?' l2':lvOf(i)===1?' l1':''}" data-act="open" data-i="${i}">${nx.has(i)?'<span class="nx">내일</span>':''}<span class="h">${esc(h[0])}</span><span class="k">${esc(hunText(i))}</span></button>`).join('');
   show('all');
 }
 function open(i){
@@ -407,7 +454,7 @@ async function fs(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act;
-  if(a==='start'){if(!st.plan)newPlan();step()}
+  if(a==='start'){if(!st.plan){st.plan=st.next&&st.next.dayNo===st.day+1?st.next:buildPlan();st.next=null;save()}step()}
   else if(a==='home'){if(pad){pad.ro.disconnect();pad=null}home()}
   else if(a==='say')speak(hunText(st.plan.items[st.plan.step].i));
   else if(a==='clear')pad&&pad.clear();
@@ -426,7 +473,7 @@ document.addEventListener('click',e=>{
   else if(a==='fs')fs();
   else if(a==='reset')$('confirm').classList.add('on');
   else if(a==='closeC')$('confirm').classList.remove('on');
-  else if(a==='doReset'){st=fresh();save();$('confirm').classList.remove('on');home()}
+  else if(a==='doReset'){st=fresh();st.cloud=1;save();$('confirm').classList.remove('on');home()}
 });
 $('modal').addEventListener('click',e=>{if(e.target.id==='modal')e.target.classList.remove('on')});
 home();
