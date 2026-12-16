@@ -86,7 +86,7 @@ html,body{overscroll-behavior:none}
       </div>
     </div>
   </div>
-  <div class="maker">v1.21 · 만든이 푸르이든</div>
+  <div class="maker">v1.3 · 만든이 푸르이든</div>
 </section>
 
 <style>
@@ -96,7 +96,11 @@ html,body{overscroll-behavior:none}
 .stage{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(16px,2.6vw,34px);padding:clamp(16px,2.6vw,34px) max(3vw,14px);max-width:1240px;margin:0 auto;width:100%;align-items:stretch}
 .card{background:var(--paper);border:3px solid var(--line);border-radius:28px;box-shadow:0 10px 0 var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:54px 18px 18px;position:relative;min-height:300px;text-align:center}
 .card .badge{position:absolute;top:14px;left:16px;font-family:Jua;font-size:19px;padding:4px 14px;border-radius:30px;background:var(--rasp2);color:var(--rasp)}
-.card .badge.w{background:var(--ok2);color:var(--ok)}
+.card .badge.w{background:var(--ok2);color:var(--ok)}.card .badge.v{background:var(--sun2);color:#9a6a00}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ch{background:var(--paper);border:3px solid var(--line);box-shadow:0 5px 0 var(--line);border-radius:22px;padding:18px 10px;font-family:Jua;font-size:clamp(28px,3.6vw,40px);line-height:1.2;min-height:110px}
+.ch b{color:var(--rasp);font-weight:400}.ch .sl{color:var(--soft);font-size:.6em;padding:0 .15em}
+.ch.right{border-color:var(--ok);background:var(--ok2)}.ch.wrong{border-color:var(--no);background:var(--rasp2)}.ch:disabled{cursor:default}
 .card .ask{color:var(--soft);font-size:18px}
 .han{font-size:clamp(150px,24vw,290px);line-height:1;color:var(--ink);animation:pop .35s ease-out}
 @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
@@ -209,7 +213,7 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 const range=()=>Array.from({length:N},(_,i)=>i);
 // 글자마다 ro = 음뜻 쓰기 통과, wo = 한자 쓰기 통과. 둘 다 통과하면 확실히 외운 글자.
 // queue = 음뜻 쓰기 차례, wq = 한자 쓰기 차례(음뜻 통과한 글자가 먼저 나옴)
-const newRound=s=>{s.round++;s.queue=s.round===1?range():shuffle(range());s.wq=s.queue.slice();s.ro=Array(N).fill(0);s.wo=Array(N).fill(0);s.ready={};return s};
+const newRound=s=>{s.round++;s.queue=s.round===1?range():shuffle(range());s.wq=s.queue.slice();s.ro=Array(N).fill(0);s.wo=Array(N).fill(0);s.rf=Array(N).fill(0);s.wf=Array(N).fill(0);s.rv={};s.ready={};return s};
 const fresh=()=>newRound({round:0,queue:[],wq:[],ro:[],wo:[],ready:{},day:0,plan:null,stats:{},log:[],doneDate:''});
 let st;
 try{st=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){st=fresh()}
@@ -220,6 +224,7 @@ const hunText=i=>H[i][1].map(([m,s])=>m+' '+s.replace(/\(.*\)/,'')).join(', ');
 const speak=t=>{try{const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=.85;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
 const spk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>';
 if(st.lv&&!st.ro){st.ro=st.lv.map(v=>v>=1?1:0);st.wo=st.lv.map(v=>v===2?1:0);st.wq=range().filter(i=>!st.wo[i]);delete st.lv;save()}
+if(!st.rf){st.rf=Array(N).fill(0);st.wf=Array(N).fill(0);st.rv={};save()}
 const lvOf=i=>st.ro[i]+st.wo[i];
 const count=v=>range().filter(i=>lvOf(i)===v).length;
 
@@ -229,14 +234,24 @@ function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.to
 function newPlan(){
   if(count(2)===N)newRound(st);
   const dayNo=st.day+1;
-  const R=[],W=[];
-  while(R.length<2&&st.queue.length)R.push(st.queue.shift());
-  const ok=i=>!R.includes(i)&&!W.includes(i),due=i=>(st.ready[i]||0)<=dayNo;
-  const cand=[...st.wq.filter(i=>st.ro[i]&&due(i)),...st.wq.filter(i=>!st.ro[i]&&due(i)),...st.wq.filter(i=>!due(i))];
-  for(const i of cand)if(W.length<2&&ok(i))W.push(i);
+  const R=[],W=[],ok=i=>!R.includes(i)&&!W.includes(i),due=i=>(st.ready[i]||0)<=dayNo,byReady=(a,b)=>(st.ready[a]||0)-(st.ready[b]||0);
+  // 음뜻 쓰기: 어제 틀린 글자 1개 먼저, 나머지는 새 글자
+  const rRetry=range().filter(i=>st.rf[i]&&!st.ro[i]).sort(byReady);
+  if(rRetry.length&&due(rRetry[0]))R.push(rRetry[0]);
+  while(R.length<2&&st.queue.length){const i=st.queue.shift();if(ok(i))R.push(i)}
+  for(const i of rRetry)if(R.length<2&&ok(i))R.push(i);
+  // 한자 쓰기: 어제 틀린 글자 1개 먼저, 나머지는 음뜻을 통과한 글자
+  const wRetry=st.wq.filter(i=>st.wf[i]).sort(byReady);
+  const wNew=[...st.wq.filter(i=>!st.wf[i]&&st.ro[i]&&due(i)),...st.wq.filter(i=>!st.wf[i]&&!st.ro[i]&&due(i))];
+  if(wRetry.length&&due(wRetry[0])&&ok(wRetry[0]))W.push(wRetry[0]);
+  for(const i of wNew)if(W.length<2&&ok(i))W.push(i);
+  for(const i of [...wRetry,...st.wq])if(W.length<2&&ok(i))W.push(i);
   while(R.length+W.length<4&&st.queue.length){const i=st.queue.shift();if(ok(i))R.push(i)}
-  for(const i of cand)if(R.length+W.length<4&&ok(i))W.push(i);
-  st.plan={dayNo,step:0,items:[...R.map(i=>({i,t:'R'})),...W.map(i=>({i,t:'W'}))]};
+  for(const i of [...rRetry,...wRetry,...st.wq])if(R.length+W.length<4&&ok(i))(st.wq.includes(i)?W:R).push(i);
+  // 복습 읽기: 외운 글자 중 가장 오래 안 본 2개
+  const V=range().filter(i=>st.ro[i]&&st.wo[i]&&ok(i)).sort((a,b)=>(st.rv[a]||0)-(st.rv[b]||0)||Math.random()-.5).slice(0,2);
+  const opts=i=>shuffle([i,...shuffle(range().filter(x=>x!==i&&hunText(x)!==hunText(i))).slice(0,3)]);
+  st.plan={dayNo,step:0,items:[...R.map(i=>({i,t:'R'})),...W.map(i=>({i,t:'W'})),...V.map(i=>({i,t:'V',o:opts(i)}))]};
   save();
 }
 
@@ -251,8 +266,9 @@ function home(){
   $('hTitle').textContent=st.plan?'하던 시험을 이어서 해요':doneToday?'더 하고 싶으면 4글자 더!':'오늘의 한자 시험';
   $('hSub').textContent=st.plan?(st.plan.step+1)+'번째 문제부터 다시 시작해요.':'한자를 보고 뜻과 음을 쓰고, 뜻과 음을 보고 한자를 써요. 둘 다 맞히면 외운 글자!';
   $('startBtn').textContent=st.plan?'이어서 하기':doneToday?'4글자 더 하기':'시작하기';
-  const kinds=st.plan?st.plan.items.map(x=>x.t):['R','R','W','W'];
-  $('fan').innerHTML=kinds.map(t=>`<div class="c${t==='W'?' w':''}"><b>?</b><span>${t==='W'?'한자 쓰기':'음뜻 쓰기'}</span></div>`).join('');
+  const kinds=(st.plan?st.plan.items.map(x=>x.t):['R','R','W','W']).filter(t=>t!=='V');
+  $('fan').innerHTML=kinds.slice(0,4).map(t=>`<div class="c${t==='W'?' w':''}"><b>?</b><span>${t==='W'?'한자 쓰기':'음뜻 쓰기'}</span></div>`).join('');
+  if(!st.plan&&m)$('hSub').textContent+=' 외운 글자는 복습 읽기로 다시 확인해요.';
   show('home');
 }
 
@@ -266,6 +282,11 @@ function step(){
     stage.innerHTML=`<div class="card"><span class="badge">음뜻 쓰기 ${p.step+1}</span><div class="han h">${esc(ch)}</div><div class="ask">이 한자의 뜻과 음은?</div></div>
     <div class="panel"><div class="pad" id="pad"><div class="split"></div><span class="tg">뜻</span><span class="tg r">음</span><canvas id="cv"></canvas></div>
     <div class="ans" id="ans"><div class="verd" id="verd"></div><div class="lbl">정답</div><div class="hun">${hunHTML(it.i)}</div></div></div>`;
+  }else if(it.t==='V'){
+    stage.innerHTML=`<div class="card"><span class="badge v">복습 읽기 ${p.step+1}</span><div class="han h">${esc(ch)}</div><div class="ask">외운 글자예요. 뜻과 음을 골라 보세요</div></div>
+    <div class="panel"><div class="choices">${it.o.map(o=>`<button class="ch" data-act="pick" data-i="${o}">${hunHTML(o)}</button>`).join('')}</div>
+    <div class="ans" id="ans"><div class="verd" id="verd"></div></div></div>`;
+    $('foot').innerHTML='';pad=null;show('study');return;
   }else{
     stage.innerHTML=`<div class="card"><span class="badge w">한자 쓰기 ${p.step+1}</span><div class="ask">이 뜻과 음을 가진 한자를 써 보세요</div><div class="hun">${hunHTML(it.i)}</div>
     <div class="exs">${ex.map(w=>`<span>${esc(w)}</span>`).join('')}</div><button class="say" data-act="say">${spk}읽어 주기</button>
@@ -292,8 +313,9 @@ function initPad(cv){
 
 function mark(ok){
   const p=st.plan,it=p.items[p.step],i=it.i,s=st.stats[i]||(st.stats[i]={r:[0,0],w:[0,0]});
-  if(it.t==='R'){s.r[ok?0:1]++;if(ok){st.ro[i]=1;if(!st.wo[i])st.ready[i]=Math.max(st.ready[i]||0,p.dayNo+1)}else st.queue.splice(Math.min(4,st.queue.length),0,i)}
-  else{s.w[ok?0:1]++;if(ok){st.wo[i]=1;st.wq=st.wq.filter(x=>x!==i);delete st.ready[i]}else st.ready[i]=p.dayNo+1}
+  if(it.t==='R'){s.r[ok?0:1]++;st.rf[i]=ok?0:1;if(ok){st.ro[i]=1;if(!st.wo[i])st.ready[i]=Math.max(st.ready[i]||0,p.dayNo+1)}else st.ready[i]=p.dayNo+1}
+  else if(it.t==='W'){s.w[ok?0:1]++;st.wf[i]=ok?0:1;if(ok){st.wo[i]=1;st.wq=st.wq.filter(x=>x!==i);delete st.ready[i]}else st.ready[i]=p.dayNo+1}
+  else{s.v=s.v||[0,0];s.v[ok?0:1]++;st.rv[i]=p.dayNo;if(!ok){st.ro[i]=0;st.rf[i]=1;st.ready[i]=p.dayNo+1}}
   it.ok=ok;next();
 }
 function next(){
@@ -305,12 +327,13 @@ function next(){
 }
 function finish(p){
   $('fTitle').textContent=p.dayNo+'일째 공부 끝!';
-  $('minis').innerHTML=p.items.map(x=>{const t=x.t==='R'?'음뜻 쓰기':'한자 쓰기',r=x.ok?(lvOf(x.i)===2?'외웠어요!':'통과'):'다시';
+  $('minis').innerHTML=p.items.map(x=>{const t=x.t==='R'?'음뜻 쓰기':x.t==='W'?'한자 쓰기':'복습 읽기',r=x.ok?(x.t==='V'?'통과':lvOf(x.i)===2?'외웠어요!':'통과'):'다시';
     return `<div class="mini ${x.ok?'ok':'no'}"><div class="t">${t} ${r}</div><div class="h">${esc(H[x.i][0])}</div><div>${esc(hunText(x.i))}</div></div>`}).join('');
   const n=[];
   if(p.items.some(x=>x.t==='R'&&x.ok))n.push('음뜻을 맞힌 글자는 다음에 한자 쓰기로 나와요.');
   if(p.items.some(x=>x.ok&&lvOf(x.i)===2))n.push('음뜻 쓰기와 한자 쓰기를 모두 통과한 글자는 확실히 외운 글자예요.');
-  if(p.items.some(x=>!x.ok))n.push('틀린 글자는 곧 다시 나와요.');
+  if(p.items.some(x=>!x.ok&&x.t!=='V'))n.push('틀린 글자는 다음 날 같은 시험으로 다시 나와요.');
+  if(p.items.some(x=>!x.ok&&x.t==='V'))n.push('복습 읽기에서 틀린 글자는 다음 날 음뜻 쓰기로 다시 확인해요.');
   if(count(2)===N)n.push('50자를 모두 외웠어요! 다음엔 섞어서 한 바퀴 더 해요.');
   $('fNote').innerHTML=n.map(t=>`<li>${esc(t)}</li>`).join('');
   show('done');
@@ -389,6 +412,10 @@ document.addEventListener('click',e=>{
   else if(a==='say')speak(hunText(st.plan.items[st.plan.step].i));
   else if(a==='clear')pad&&pad.clear();
   else if(a==='grade')grade();
+  else if(a==='pick'){const it=st.plan.items[st.plan.step];if(judged!==null)return;const ok=+b.dataset.i===it.i;judged=ok;
+    document.querySelectorAll('.ch').forEach(c=>{c.disabled=true;if(+c.dataset.i===it.i)c.classList.add('right')});if(!ok)b.classList.add('wrong');
+    $('ans').classList.add('on');$('ans').classList.toggle('bad',!ok);$('verd').textContent=ok?'딩동댕! 잘 기억하고 있어요':'앗, 다시 외워 봐요. 내일 음뜻 쓰기로 다시 나와요';
+    speak((ok?'맞았어요. ':'')+hunText(it.i));$('foot').innerHTML='<button class="btn" data-act="go">다음</button>';toFoot()}
   else if(a==='fix'){judged=true;showJudge(st.plan.items[st.plan.step])}
   else if(a==='go'){const j=judged;judged=null;mark(!!j)}
   else if(a==='ok'){judged=null;mark(true)}else if(a==='no'){judged=null;mark(false)}
