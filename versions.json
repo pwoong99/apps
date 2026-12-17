@@ -273,6 +273,12 @@
       "url": "https://pwoong99.github.io/class-games/danso/",
       "version": "v1.2",
       "updated": "2026-12-17"
+    },
+    "tile-duel": {
+      "name": "알록달록 숫자 타일 대결",
+      "url": "https://pwoong99.github.io/apps/tile-duel/",
+      "version": "v1.0",
+      "updated": "2026-12-17"
     }
   }
 }
