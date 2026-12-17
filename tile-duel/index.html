@@ -147,12 +147,17 @@ h1{font-family:Jua;font-weight:400;font-size:clamp(28px,5vw,40px);margin:6px 0 2
 .score th,.score td{padding:6px;border-bottom:2px dashed var(--line);text-align:center}
 .score th{font-family:Jua;font-weight:400;color:var(--soft)}
 .plus1{color:var(--mint);font-family:Jua}.minus1{color:var(--c0);font-family:Jua}
-.menu{position:fixed;top:58px;right:10px;background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(120,80,60,.25);padding:8px;z-index:40;display:flex;flex-direction:column;min-width:200px}
+.menu{position:fixed;top:58px;right:10px;background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(120,80,60,.25);padding:8px;z-index:52;display:flex;flex-direction:column;min-width:200px}
 .menu button{border:0;background:none;text-align:left;padding:11px 12px;border-radius:12px;font-family:Jua;font-size:17px}
 .menu button:active{background:#fff1e8}
 .rules h4{font-family:Jua;font-weight:400;font-size:20px;margin:16px 0 6px;color:var(--pink)}
 .rules .ex{display:flex;gap:4px;margin:6px 0;--tw:36px;flex-wrap:wrap}
 .rules li{margin:4px 0}
+.rlist{margin-top:14px;max-height:48dvh;overflow:auto}
+.rday{font-family:Jua;color:var(--pink);font-size:18px;margin:14px 0 6px;position:sticky;top:0;background:#fff}
+.rrow{background:#fff7f0;border-radius:14px;padding:10px 14px;margin:6px 0}
+.rwho{font-family:Jua;font-size:19px}.rwho b{font-weight:400;color:var(--pink)}
+.rmeta{color:var(--soft);font-size:15px}
 #toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:min(560px,92vw)}
 #toast div{background:#fff;border-radius:16px;padding:10px 16px;font-family:Jua;font-size:18px;box-shadow:0 8px 22px rgba(120,80,60,.22);animation:fade .2s;text-align:center}
 #toast div.bad{background:#fff0f2;color:var(--c0)}
@@ -170,7 +175,7 @@ h1{font-family:Jua;font-weight:400;font-size:clamp(28px,5vw,40px);margin:6px 0 2
 <div id="app"></div>
 <div id="toast"></div>
 <script type="module">
-const VER='v1.0';
+const VER='v1.1';
 const CFG={apiKey:"AIzaSyD4CIUitbAtrNVc9rwnojFrTPlljwzp1l4",authDomain:"webapp-hub-64b0d.firebaseapp.com",projectId:"webapp-hub-64b0d",storageBucket:"webapp-hub-64b0d.firebasestorage.app",messagingSenderId:"114748294567",appId:"1:114748294567:web:306ff643b1c06c282fe282"};
 const FBV='https://www.gstatic.com/firebasejs/10.12.2/';
 const COL='tileDuel_rooms';
@@ -274,7 +279,7 @@ function deal(s){
   const all=shuffle([...Array(106).keys()]);
   s.players.forEach(P=>{P.hand=all.splice(0,14);P.melded=false});
   s.pool=all;s.board=[];s.work=null;s.turn=first;s.turnNo=(s.turnNo||0)+1;s.paused=null;s.passes=0;s.last=[];s.lastBy=-1;
-  s.gameNo=(s.gameNo||0)+1;s.intro={draws:[a,b],first};s.result=null;s.phase='play';
+  s.gameNo=(s.gameNo||0)+1;s.intro={draws:[a,b],first};s.startAt=Date.now();s.pausedMs=0;s.result=null;s.phase='play';
   s.deadline=s.settings.timer?Date.now()+s.settings.timer*1000+6000:0;
   say(s,'');
 }
@@ -301,6 +306,10 @@ function finish(s,w,reason){
   const delta=[0,0];
   if(w>=0){const o=1-w,loss=reason==='out'?sums[o]:sums[o]-sums[w];delta[o]=-loss;delta[w]=loss}
   s.result={winner:w,reason,sums,delta};s.history.push(delta);
+  const now=Date.now();
+  if(s.paused&&s.paused.at) s.pausedMs=(s.pausedMs||0)+(now-s.paused.at);
+  const ms=s.startAt?Math.max(0,now-s.startAt-(s.pausedMs||0)):0;
+  s.games=(s.games||[]).concat([{no:s.gameNo,start:s.startAt||now,end:now,ms,winner:w,reason,sums,delta,p:s.players.map(P=>({name:P.name,av:P.av}))}]).slice(-150);
   s.phase='end';s.work=null;s.deadline=0;s.paused=null;
 }
 
@@ -326,6 +335,11 @@ const BE={
     }
     throw new Error('방 번호를 만들지 못했어요');
   },
+  async getOnce(code){
+    await fb();
+    const snap=await F.getDoc(F.doc(db,COL,code));
+    return snap.exists()?JSON.parse(snap.data().state):null;
+  },
   async listen(code,cb,err){
     await fb();
     return F.onSnapshot(F.doc(db,COL,code),snap=>cb(snap.exists()?JSON.parse(snap.data().state):null),err);
@@ -349,6 +363,7 @@ if(location.hash==='#local'){
   const fire=c=>(subs[c]||[]).forEach(f=>setTimeout(()=>f(clone(mem[c])),0));
   Object.assign(BE,{
     async create(){const c=String(1000+Math.floor(Math.random()*9000));mem[c]=newRoomState();fire(c);return c},
+    async getOnce(c){return mem[c]?clone(mem[c]):null},
     async listen(c,cb){(subs[c]=subs[c]||[]).push(cb);setTimeout(()=>cb(mem[c]?clone(mem[c]):null),0);return()=>{subs[c]=[]}},
     async mutate(c,fn){const s=clone(mem[c]);if(fn(s)===false) return false;mem[c]=s;fire(c);return s}
   });
@@ -402,7 +417,7 @@ function showHome(){
       </div>
       ${recent.length?`<div style="margin-top:16px;font-family:Jua;color:var(--soft)">이어서 하기</div><div class="recent">${recent.map(r=>`<button data-room="${r.code}"><span class="j">방 ${r.code}</span><span style="color:var(--soft);font-size:14px">${esc(r.with||'')} · ${new Date(r.at).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})}</span></button>`).join('')}</div>`:''}
     </div>
-    <div class="row" style="margin-top:16px"><button class="btn sm" id="rl">❓ 놀이 방법</button><button class="btn sm" id="fs">⛶ 전체 화면</button></div>
+    <div class="row" style="margin-top:16px"><button class="btn sm yel" id="rec">📜 대전 기록</button><button class="btn sm" id="rl">❓ 놀이 방법</button><button class="btn sm" id="fs">⛶ 전체 화면</button></div>
     <div class="maker">${VER} · 만든이 푸르이든</div>
   </div>`;
   const saveP=()=>{profile.name=$('#nm').value.trim().slice(0,8);LS.set('profile',profile)};
@@ -413,7 +428,7 @@ function showHome(){
   $('#jn').onclick=()=>{if(!need()) return;const c=$('#cd').value.trim();if(!/^\d{4}$/.test(c)){toast('방 번호 네 자리를 써 주세요','bad');return}enterRoom(c)};
   $('#cd').onkeydown=e=>{if(e.key==='Enter') $('#jn').click()};
   document.querySelectorAll('[data-room]').forEach(b=>b.onclick=()=>{if(need()) enterRoom(b.dataset.room)});
-  $('#rl').onclick=showRules;$('#fs').onclick=toggleFS;
+  $('#rl').onclick=showRules;$('#fs').onclick=toggleFS;$('#rec').onclick=()=>showRecords(null);
 }
 function toggleFS(){try{if(document.fullscreenElement) document.exitFullscreen();else document.documentElement.requestFullscreen()}catch(e){}}
 
@@ -441,13 +456,14 @@ function remember(s){
   const o=s.players[1-me];
   const list=LS.get('recent',[]).filter(r=>r.code!==roomCode);
   list.unshift({code:roomCode,at:Date.now(),with:o?`${o.av} ${o.name}`:''});
-  LS.set('recent',list.slice(0,6));
+  LS.set('recent',list.slice(0,20));
 }
 
 function onState(s){
   if(!roomCode) return;
   if(!s){toast('그런 방이 없어요. 방 번호를 확인해 주세요.','bad');showHome();return}
   state=s;me=seatOf(s);
+  cacheGames(roomCode,s);
   if(me<0){
     if(!s.players[1]&&s.phase==='lobby'){
       if(!joining){joining=true;mut(x=>{if(x.players.some(p=>p&&p.id===myId)) return false;if(x.players[1]) return false;x.players[1]=freshPlayer()}).then(r=>{joining=false})}
@@ -517,7 +533,7 @@ function renderLobby(){
     <div class="ovbtns">
       <button class="btn go" id="st" style="font-size:22px;padding:12px 26px" ${o?'':'disabled'}>🎲 게임 시작!</button>
     </div>
-    <div class="ovbtns"><button class="btn sm" id="cp">🔗 초대 주소 복사</button><button class="btn sm" id="ed">✏️ ${P.av} 내 이름 바꾸기</button><button class="btn sm" id="bk">🏠 나가기</button></div>
+    <div class="ovbtns"><button class="btn sm" id="cp">🔗 초대 주소 복사</button><button class="btn sm" id="ed">✏️ ${P.av} 내 이름 바꾸기</button><button class="btn sm" id="rc">📜 대전 기록</button><button class="btn sm" id="bk">🏠 나가기</button></div>
   </div></div>`;
   document.querySelectorAll('#tm button').forEach(b=>b.onclick=()=>mut(x=>{x.settings.timer=+b.dataset.v}));
   document.querySelectorAll('#f30 button').forEach(b=>b.onclick=()=>mut(x=>{x.settings.first30=b.dataset.v==='1'}));
@@ -525,6 +541,7 @@ function renderLobby(){
   $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('주소를 복사했어요','ok')}catch(e){toast(link,'',5000)}};
   $('#ed').onclick=()=>mut(x=>{const p=x.players[me];if(!p) return false;p.name=profile.name||p.name;p.av=profile.av}).then(()=>toast('처음 화면에서 고른 이름·동물로 바꿨어요'));
   $('#bk').onclick=()=>leaveRoom();
+  $('#rc').onclick=()=>showRecords(roomCode);
 }
 function seatCard(p){
   if(!p) return `<div class="seat empty"><div class="av">❔</div><div class="nm">기다리는 중<span class="dots"><span>.</span><span>.</span><span>.</span></span></div></div>`;
@@ -650,17 +667,17 @@ function renderOverlay(){
     const sg=n=>n>0?`<span class="plus1">+${n}</span>`:n<0?`<span class="minus1">${n}</span>`:'0';
     const title=w<0?'비겼어요!':`${s.players[w].av} ${esc(s.players[w].name)} 승리!`;
     h=`<div class="ov"><div class="card"><div class="big">${w<0?'🤝':(w===me?'🎉':'👏')}</div><h3>${title}</h3>
-      <p style="color:var(--soft)">${r.reason==='out'?'타일을 모두 내려놓았어요!':'남은 타일이 없어 숫자 합이 작은 사람이 이겼어요'}</p>
+      <p style="color:var(--soft)">${r.reason==='out'?'타일을 모두 내려놓았어요!':r.reason==='quit'?'중간에 그만해서 남은 타일 합이 작은 사람이 이겼어요':'남은 타일이 없어 숫자 합이 작은 사람이 이겼어요'}${(()=>{const g=(s.games||[]).slice(-1)[0];return g&&g.no===s.gameNo&&g.ms?` · ⏱ ${durTxt(g.ms)} 걸렸어요`:''})()}</p>
       <table class="score"><tr><th></th>${s.players.map(p=>`<th>${p.av} ${esc(p.name)}</th>`).join('')}</tr>
       <tr><td>남은 타일 합</td><td>${r.sums[0]}</td><td>${r.sums[1]}</td></tr>
       <tr><td>이번 판 점수</td><td>${sg(r.delta[0])}</td><td>${sg(r.delta[1])}</td></tr>
       <tr><td>이긴 판</td><td>${wins[0]}</td><td>${wins[1]}</td></tr>
       <tr><td>모든 판 점수</td><td>${sg(tot[0])}</td><td>${sg(tot[1])}</td></tr></table>
-      <div class="ovbtns"><button class="btn go" data-act="again" style="font-size:22px">🎲 한 판 더!</button><button class="btn sm" data-act="settings">⚙ 설정 바꾸기</button><button class="btn sm" data-act="home">🏠 처음 화면</button></div></div></div>`;
+      <div class="ovbtns"><button class="btn go" data-act="again" style="font-size:22px">🎲 한 판 더!</button><button class="btn sm yel" data-act="records">📜 대전 기록</button><button class="btn sm" data-act="settings">⚙ 설정 바꾸기</button><button class="btn sm" data-act="home">🏠 처음 화면</button></div></div></div>`;
     if(renderOverlay.celebrated!==roomCode+s.gameNo){renderOverlay.celebrated=roomCode+s.gameNo;if(w===me||w<0){sfx.win();confetti()}else sfx.turn()}
   }
   if(menuOpen) h+=`<div class="ov" data-act="menuclose" style="background:transparent"></div><div class="menu">
-    <button data-act="rules">❓ 놀이 방법</button><button data-act="tidy">🧹 바닥 묶음 정리</button>
+    <button data-act="records">📜 대전 기록</button><button data-act="rules">❓ 놀이 방법</button><button data-act="tidy">🧹 바닥 묶음 정리</button>
     <button data-act="sound">${soundOn?'🔊 소리 끄기':'🔈 소리 켜기'}</button><button data-act="fs">⛶ 전체 화면</button>
     ${s.phase==='play'?'<button data-act="giveup">🏳 이번 판 그만하기</button>':''}
     <button data-act="home">🏠 처음 화면</button></div>`;
@@ -846,16 +863,17 @@ function act(k,e){
   switch(k){
     case 'zin': if(zoomIdx<ZOOMS.length-1){zoomIdx++;LS.set('zoom',zoomIdx);render()} break;
     case 'zout': if(zoomIdx>0){zoomIdx--;LS.set('zoom',zoomIdx);render()} break;
-    case 'pause': if(s.phase==='play'&&!s.paused){clearTimeout(syncT);if(localWork) syncWork();sfx.pause();mut(x=>{if(x.phase!=='play'||x.paused) return false;x.paused={by:me,remain:x.deadline?Math.max(0,x.deadline-Date.now()):0};x.deadline=0;say(x,`⏸ ${x.players[me].av} ${x.players[me].name}(이)가 잠깐 멈췄어요`)})} break;
-    case 'resume': mut(x=>{if(!x.paused) return false;x.deadline=x.settings.timer?Date.now()+Math.max(x.paused.remain,8000):0;x.paused=null;say(x,'▶ 다시 시작!')}); break;
+    case 'pause': if(s.phase==='play'&&!s.paused){clearTimeout(syncT);if(localWork) syncWork();sfx.pause();mut(x=>{if(x.phase!=='play'||x.paused) return false;x.paused={by:me,at:Date.now(),remain:x.deadline?Math.max(0,x.deadline-Date.now()):0};x.deadline=0;say(x,`⏸ ${x.players[me].av} ${x.players[me].name}(이)가 잠깐 멈췄어요`)})} break;
+    case 'resume': mut(x=>{if(!x.paused) return false;if(x.paused.at) x.pausedMs=(x.pausedMs||0)+(Date.now()-x.paused.at);x.deadline=x.settings.timer?Date.now()+Math.max(x.paused.remain,8000):0;x.paused=null;say(x,'▶ 다시 시작!')}); break;
     case 'menu': menuOpen=!menuOpen;renderOverlay(); break;
     case 'menuclose': menuOpen=false;renderOverlay(); break;
     case 'rules': menuOpen=false;renderOverlay();showRules(); break;
+    case 'records': menuOpen=false;renderOverlay();showRecords(roomCode); break;
     case 'sound': soundOn=!soundOn;LS.set('sound',soundOn);menuOpen=false;renderOverlay();toast(soundOn?'소리를 켰어요':'소리를 껐어요'); break;
     case 'fs': menuOpen=false;renderOverlay();toggleFS(); break;
     case 'tidy': menuOpen=false;renderOverlay();tidyBoard(); break;
     case 'home': menuOpen=false;leaveRoom(); break;
-    case 'giveup': menuOpen=false;renderOverlay();confirmBox('이번 판을 그만할까요?<br><small style="font-size:16px;color:var(--soft)">남은 타일 합이 작은 사람이 이겨요</small>','그만하기',()=>mut(x=>{if(x.phase!=='play') return false;finish(x,-1,'stuck')})); break;
+    case 'giveup': menuOpen=false;renderOverlay();confirmBox('이번 판을 그만할까요?<br><small style="font-size:16px;color:var(--soft)">남은 타일 합이 작은 사람이 이겨요</small>','그만하기',()=>mut(x=>{if(x.phase!=='play') return false;finish(x,-1,'quit')})); break;
     case 'introok': LS.set('intro_'+roomCode,s.gameNo);renderOverlay(); break;
     case 'again': mut(x=>{if(x.phase!=='end') return false;deal(x)}); break;
     case 'settings': mut(x=>{if(x.phase!=='end') return false;x.phase='lobby'}); break;
@@ -867,6 +885,51 @@ function act(k,e){
     case 'sortc': sortRack('c'); break;
     case 'rackmin': LS.set('rackMin',!LS.get('rackMin',false));render(); break;
   }
+}
+
+
+/* ───────── 대전 기록 ───────── */
+function durTxt(ms){
+  const m=Math.round(ms/60000);
+  if(ms<60000) return Math.max(1,Math.round(ms/1000))+'초';
+  return m>=60?`${Math.floor(m/60)}시간 ${m%60}분`:`${m}분`;
+}
+function cacheGames(code,s){
+  if(!s||!s.games||!s.games.length) return;
+  const all=LS.get('games',{});let ch=false;
+  s.games.forEach(g=>{const k=code+'-'+g.no;if(!all[k]){all[k]={...g,room:code};ch=true}});
+  if(ch) LS.set('games',all);
+}
+async function showRecords(onlyRoom){
+  const box=document.createElement('div');box.className='ov';
+  box.innerHTML=`<div class="card left" style="width:min(640px,100%)"><h3 style="text-align:center">📜 대전 기록</h3><p style="text-align:center;color:var(--soft)">불러오는 중…</p></div>`;
+  box.onclick=e=>{if(e.target===box||e.target.closest('[data-close]')) box.remove()};
+  document.body.appendChild(box);
+  // 최근 방의 기록을 새로 받아 오기 (실패하면 이 기기에 저장된 기록만)
+  const rooms=onlyRoom?[onlyRoom]:LS.get('recent',[]).map(r=>r.code);
+  await Promise.all(rooms.map(c=>(c===roomCode&&state?Promise.resolve(state):BE.getOnce(c)).then(st=>cacheGames(c,st)).catch(()=>{})));
+  let list=Object.values(LS.get('games',{}));
+  if(onlyRoom) list=list.filter(g=>g.room===onlyRoom);
+  list.sort((a,b)=>b.end-a.end);
+  // 사람별 이긴 판
+  const tally={};
+  list.forEach(g=>g.p.forEach((p,i)=>{const k=p.av+' '+p.name;tally[k]=tally[k]||{w:0,n:0,pt:0};tally[k].n++;tally[k].pt+=g.delta[i];if(g.winner===i) tally[k].w++}));
+  const sg=n=>n>0?`<span class="plus1">+${n}</span>`:n<0?`<span class="minus1">${n}</span>`:'0';
+  const day=t=>new Date(t).toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
+  const hm=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'});
+  let rows='',lastDay='';
+  list.forEach(g=>{
+    const d=day(g.end);
+    if(d!==lastDay){rows+=`<div class="rday">${d}</div>`;lastDay=d}
+    const w=g.winner;
+    const who=w<0?'🤝 비겼어요':`${g.p[w].av} <b>${esc(g.p[w].name)}</b> 승리!`;
+    const vs=g.p.map((p,i)=>`${p.av} ${esc(p.name)} ${sg(g.delta[i])}`).join(' · ');
+    rows+=`<div class="rrow"><div class="rwho">${who}</div><div class="rmeta">🕘 ${hm(g.end)} · ⏱ ${g.ms?durTxt(g.ms)+' 만에':'-'}${g.reason==='out'?'':g.reason==='quit'?' · 중간에 그만함':' · 타일이 다 떨어져 끝'}</div><div class="rmeta">${vs}</div></div>`;
+  });
+  box.querySelector('.card').innerHTML=`<h3 style="text-align:center">📜 대전 기록${onlyRoom?` <small style="font-size:16px;color:var(--soft)">방 ${onlyRoom}</small>`:''}</h3>
+    ${list.length?`<table class="score"><tr><th></th><th>판</th><th>이긴 판</th><th>점수 합</th></tr>${Object.entries(tally).map(([k,t])=>`<tr><td class="j">${esc(k)}</td><td>${t.n}</td><td>${t.w}</td><td>${sg(t.pt)}</td></tr>`).join('')}</table>
+    <div class="rlist">${rows}</div>`:`<p style="text-align:center;color:var(--soft);margin:24px 0">아직 끝난 대전이 없어요. 한 판 해 볼까요? 🌱</p>`}
+    <div class="ovbtns"><button class="btn go" data-close>닫기</button></div>`;
 }
 
 /* ───────── 놀이 방법 ───────── */
