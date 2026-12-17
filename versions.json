@@ -223,7 +223,7 @@
     "find-my-planet": {
       "name": "내 행성을 찾아라!",
       "url": "https://pwoong99.github.io/class-games/find-my-planet/",
-      "version": "v1.12",
+      "version": "v1.13",
       "updated": "2026-12-17"
     },
     "yt-repeat-player": {
@@ -253,19 +253,19 @@
     "fraction-bigger": {
       "name": "누가 더 클까?",
       "url": "https://pwoong99.github.io/class-games/fraction-bigger/",
-      "version": "v1.01",
+      "version": "v1.02",
       "updated": "2026-12-17"
     },
     "decimal-bingo": {
       "name": "나눗셈 빙고 놀이",
       "url": "https://pwoong99.github.io/class-games/decimal-bingo/",
-      "version": "v1.01",
+      "version": "v1.02",
       "updated": "2026-12-17"
     },
     "ratio-house": {
       "name": "알록달록 우리 집",
       "url": "https://pwoong99.github.io/class-games/ratio-house/",
-      "version": "v1.01",
+      "version": "v1.02",
       "updated": "2026-12-17"
     }
   }
