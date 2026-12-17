@@ -1,5 +1,5 @@
 rules_version = '2';
-// webapp-hub 프로젝트 전체 보안 규칙 — 웹앱 모음 페이지 · 신대 시네마 스낵바(cgv) · AI수학투어(mathTour_) · 하루 네 글자 한자(hanja_)가 함께 써요.
+// webapp-hub 프로젝트 전체 보안 규칙 — 웹앱 모음 페이지 · 신대 시네마 스낵바(cgv) · AI수학투어(mathTour_) · 하루 네 글자 한자(hanja_) · 수업 게임 모음(classGames_)이 함께 써요.
 // 이 파일 하나를 Firebase 콘솔 → Firestore → 규칙에 통째로 붙여 넣고 「게시」하세요.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -198,6 +198,26 @@ service cloud.firestore {
         && request.resource.data.state is string
         && request.resource.data.state.size() < 200000
         && request.resource.data.savedAt is int;
+    }
+
+    // ───────── 수업 게임 모음 (classGames_) — 방문자 카운터 ─────────
+    // 페이지(모음 첫 화면·게임마다)별 전체 방문 수: 누구나 보기, 1씩 올리기만 가능
+    match /classGames_visits/{page} {
+      allow read: if true;
+      allow create: if page.matches('^[a-z0-9-]{1,40}$')
+        && request.resource.data.keys().hasOnly(['visits'])
+        && request.resource.data.visits == 1;
+      allow update: if request.resource.data.keys().hasOnly(['visits'])
+        && request.resource.data.visits == resource.data.visits + 1;
+    }
+    // 날짜별 방문 수 (문서 이름: 페이지_2026-12-17)
+    match /classGames_daily/{id} {
+      allow read: if true;
+      allow create: if id.matches('^[a-z0-9-]{1,40}_[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(['visits'])
+        && request.resource.data.visits == 1;
+      allow update: if request.resource.data.keys().hasOnly(['visits'])
+        && request.resource.data.visits == resource.data.visits + 1;
     }
 
   }
