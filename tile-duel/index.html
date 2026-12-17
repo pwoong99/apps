@@ -41,6 +41,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tile.sel{transform:translateY(-7px);box-shadow:0 0 0 3px var(--pink),0 9px 12px rgba(255,111,152,.35)}
 .tile.mine::after{content:"";position:absolute;left:18%;right:18%;bottom:calc(var(--tw)*.07);height:3px;border-radius:3px;background:var(--mint)}
 .tile.opp::before{content:"";position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:var(--yel);border:2px solid #fff}
+.tile.lift{transform:translateY(-6px) scale(1.1);box-shadow:0 0 0 3px var(--yel),0 10px 16px rgba(0,0,0,.2);z-index:3}
+.tile.hide{display:none}
+.tile.dim{opacity:.3}
+.tile.ph{background:rgba(255,227,236,.9);border:3px dashed var(--pink);box-shadow:0 0 0 3px rgba(255,255,255,.7)}
+@keyframes phin{from{transform:scale(.4);opacity:0}}
+.tile{-webkit-touch-callout:none}
 .tile.fresh{animation:pop .6s ease 2}
 .tile.lock{cursor:default}
 .tile.lock,.tile.ro{touch-action:auto}
@@ -163,7 +169,7 @@ h1{font-family:Jua;font-weight:400;font-size:clamp(28px,5vw,40px);margin:6px 0 2
 #toast div.bad{background:#fff0f2;color:var(--c0)}
 #toast div.ok{background:var(--mint2);color:#13805f}
 .ghost{position:fixed;left:0;top:0;pointer-events:none;z-index:70;display:flex;gap:3px}
-.ghost .tile{box-shadow:0 12px 20px rgba(0,0,0,.25);transform:rotate(-4deg) scale(1.08)}
+.ghost .tile{box-shadow:0 0 0 3px var(--yel),0 14px 22px rgba(0,0,0,.3);transform:rotate(-4deg) scale(1.15)}
 .ghost .n{position:absolute;right:-8px;top:-8px;background:var(--pink);color:#fff;border-radius:99px;font-family:Jua;padding:0 7px}
 .confetti{position:fixed;top:-40px;font-size:28px;z-index:55;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(110dvh) rotate(540deg)}}
@@ -175,7 +181,7 @@ h1{font-family:Jua;font-weight:400;font-size:clamp(28px,5vw,40px);margin:6px 0 2
 <div id="app"></div>
 <div id="toast"></div>
 <script type="module">
-const VER='v1.1';
+const VER='v1.11';
 const CFG={apiKey:"AIzaSyD4CIUitbAtrNVc9rwnojFrTPlljwzp1l4",authDomain:"webapp-hub-64b0d.firebaseapp.com",projectId:"webapp-hub-64b0d",storageBucket:"webapp-hub-64b0d.firebasestorage.app",messagingSenderId:"114748294567",appId:"1:114748294567:web:306ff643b1c06c282fe282"};
 const FBV='https://www.gstatic.com/firebasejs/10.12.2/';
 const COL='tileDuel_rooms';
@@ -786,57 +792,121 @@ function tidyBoard(){
 }
 
 /* ───────── 누르기·끌기 ───────── */
-let ghost=null,hotEl=null;
+let ghost=null,hotEl=null,ph=null,scrollRaf=0,lastPt=null;
 function onDown(e){
   const t=e.target.closest('.tile');if(!t||e.button>0) return;
   const id=+t.dataset.id,from=t.closest('.rack')?'rack':(t.closest('.set')?'board':null);
   if(!from) return;
-  dragging={id,from,x:e.clientX,y:e.clientY,moved:false,pid:e.pointerId};
+  const v=curView();
+  const can=v.active?(from==='rack'||movableBoard(id)):from==='rack';
+  dragging={id,from,x:e.clientX,y:e.clientY,moved:false,pid:e.pointerId,el:t,can};
+  // 누르자마자 살짝 들어 올려 "잡았다"는 느낌
+  if(can) t.classList.add('lift');
+}
+function rackTiles(){return [...document.querySelectorAll('#dock .rack .tile:not(.ph):not(.hide)')]}
+// 손가락 위치로 받침대에서 들어갈 자리 찾기 (타일의 왼쪽 절반이면 그 앞, 오른쪽 절반이면 그 뒤)
+function rackSpot(x,y){
+  for(const t of rackTiles()){
+    const r=t.getBoundingClientRect();
+    if(y<r.top-4) return t;
+    if(y<=r.bottom+4&&x<r.left+r.width/2) return t;
+  }
+  return null;
+}
+function movePh(x,y){
+  const rack=$('#dock .rack');if(!rack||!ph) return;
+  const t=rackSpot(x,y);
+  if(t){if(ph.nextSibling!==t) rack.insertBefore(ph,t)}
+  else if(rack.lastElementChild!==ph) rack.appendChild(ph);
+}
+function autoScroll(){
+  cancelAnimationFrame(scrollRaf);
+  if(!dragging||!dragging.moved||!lastPt) return;
+  const {x,y}=lastPt;let moved=false;
+  for(const box of [$('#field'),$('#dock .rack')]){
+    if(!box) continue;
+    const r=box.getBoundingClientRect();
+    if(x<r.left||x>r.right||y<r.top-20||y>r.bottom+20) continue;
+    const edge=Math.min(50,r.height/4);
+    if(y<r.top+edge&&box.scrollTop>0){box.scrollTop-=8;moved=true}
+    else if(y>r.bottom-edge&&box.scrollTop+box.clientHeight<box.scrollHeight){box.scrollTop+=8;moved=true}
+  }
+  if(moved&&dragging.overRack) movePh(x,y);
+  scrollRaf=requestAnimationFrame(autoScroll);
 }
 window.addEventListener('pointermove',e=>{
   const d=dragging;if(!d||e.pointerId!==d.pid) return;
   if(!d.moved){
-    if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<9) return;
+    if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<8) return;
     const v=curView();
-    const ok=v.active?(d.from==='rack'||movableBoard(d.id)):d.from==='rack';
-    if(!ok){dragging=null;if(pendingRender){pendingRender=false;render()}if(v.active&&!v.P.melded) toast('처음 내려놓기 전에는 바닥 타일을 옮길 수 없어요','bad');return}
+    if(!d.can){d.el.classList.remove('lift');dragging=null;if(pendingRender){pendingRender=false;render()}if(v.active&&!v.P.melded) toast('처음 내려놓기 전에는 바닥 타일을 옮길 수 없어요','bad');return}
     d.moved=true;
     d.ids=v.active&&selected.has(d.id)&&selected.size>1?[...selected]:[d.id];
     ghost=document.createElement('div');ghost.className='ghost';
     ghost.innerHTML=d.ids.slice(0,4).map(id=>tileHTML(id)).join('')+(d.ids.length>1?`<span class="n">${d.ids.length}</span>`:'');
     document.body.appendChild(ghost);
-    document.querySelectorAll(`.tile[data-id="${d.id}"]`).forEach(x=>x.style.opacity=.35);
+    // 원래 자리: 받침대 타일은 빈 자리(점선)로, 바닥 타일은 흐리게
+    d.ids.forEach(id=>document.querySelectorAll(`#game .tile[data-id="${id}"]`).forEach(x=>{
+      if(x.closest('.rack')) x.classList.add('hide');else x.classList.add('dim');
+    }));
+    ph=document.createElement('div');ph.className='tile ph';
+    if(d.from==='rack'){d.el.parentNode.insertBefore(ph,d.el);d.phHome=d.el}
+    else ph.style.display='none';
+    sfx.tap();try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}
   }
   const tw=ZOOMS[zoomIdx];
-  ghost.style.transform=`translate(${e.clientX-tw/2}px,${e.clientY-tw*1.1}px)`;
+  // 손가락에 가리지 않게 타일을 손가락 위쪽에 띄워요
+  ghost.style.transform=`translate(${e.clientX-tw/2}px,${e.clientY-tw*1.6}px)`;
+  lastPt={x:e.clientX,y:e.clientY};
   const el=document.elementFromPoint(e.clientX,e.clientY);
-  const hot=el&&(el.closest('.set')||el.closest('.newset')||el.closest('.rack'));
+  const rk=el&&el.closest('#dock .rack');
+  const hot=el&&(el.closest('.set')||el.closest('.newset')||rk);
   if(hot!==hotEl){if(hotEl) hotEl.classList.remove('hot');hotEl=hot;if(hot) hot.classList.add('hot')}
+  // 받침대 위에서는 들어갈 자리가 미리 비어 보여요
+  const v=curView();
+  const rackOk=rk&&(d.ids.every(id=>v.hand.includes(id))||(v.active&&d.ids.every(id=>v.P.hand.includes(id))));
+  d.overRack=!!rackOk;
+  if(rackOk){ph.style.display='';movePh(e.clientX,e.clientY)}
+  else if(d.from==='rack'&&d.phHome){if(ph.nextSibling!==d.phHome) d.phHome.parentNode.insertBefore(ph,d.phHome);ph.style.display=''}
+  else ph.style.display='none';
+  if(!scrollRaf) scrollRaf=requestAnimationFrame(autoScroll);
   e.preventDefault();
 },{passive:false});
 function endDrag(e,cancel){
   const d=dragging;if(!d||e.pointerId!==d.pid) return;
-  dragging=null;
+  dragging=null;cancelAnimationFrame(scrollRaf);scrollRaf=0;
+  if(d.el) d.el.classList.remove('lift');
   if(hotEl){hotEl.classList.remove('hot');hotEl=null}
   if(ghost){ghost.remove();ghost=null}
   if(!d.moved){if(!cancel) tapTile(d);else if(pendingRender){pendingRender=false;render()}return}
   pendingRender=false;
+  // 받침대에 놓을 자리: 점선 자리의 바로 뒤 타일
+  let before=null,rackOrderFromDom=null;
+  if(ph&&d.overRack&&ph.parentNode){
+    let n=ph.nextElementSibling;while(n&&(n.classList.contains('hide')||!n.classList.contains('tile'))) n=n.nextElementSibling;
+    before=n?+n.dataset.id:null;
+    rackOrderFromDom=[];
+    [...ph.parentNode.children].forEach(c=>{if(c===ph) rackOrderFromDom.push(...d.ids);else if(c.classList.contains('tile')&&!c.classList.contains('hide')) rackOrderFromDom.push(+c.dataset.id)});
+  }
+  if(ph){ph.remove();ph=null}
   if(cancel){render();return}
   const el=document.elementFromPoint(e.clientX,e.clientY);
-  dropAt(d,el);
+  dropAt(d,el,before,rackOrderFromDom);
 }
 window.addEventListener('pointerup',e=>endDrag(e,false));
 window.addEventListener('pointercancel',e=>endDrag(e,true));
-function dropAt(d,el){
+function dropAt(d,el,before,domOrder){
   const v=curView();
-  const setEl=el&&el.closest('.set'),ns=el&&el.closest('.newset'),rk=el&&el.closest('.rack');
-  const beforeT=rk&&el.closest('.tile');const before=beforeT?+beforeT.dataset.id:null;
-  if(rk&&d.ids.every(id=>v.hand.includes(id))){placeInRack(d.ids.filter(id=>id!==before),before);sfx.tap();render();return}
+  const setEl=el&&el.closest('.set'),ns=el&&el.closest('.newset'),rk=el&&el.closest('#dock .rack');
+  if(d.overRack&&d.ids.every(id=>v.hand.includes(id))){
+    if(domOrder){rackOrder=domOrder;LS.set('rack_'+roomCode,rackOrder)}else placeInRack(d.ids,before);
+    sfx.place();render();return;
+  }
   if(!v.active){render();return}
   if(setEl) moveTo(d.ids,+setEl.dataset.set);
   else if(ns) moveTo(d.ids,'new');
-  else if(rk) moveTo(d.ids,'rack',before);
-  else render();
+  else if(rk||d.overRack) moveTo(d.ids,'rack',before);
+  else{render();toast('놓을 곳(묶음, 새 묶음, 받침대) 위에서 손을 떼요','',1800)}
 }
 function tapTile(d){
   const v=curView();
