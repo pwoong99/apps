@@ -223,8 +223,8 @@
     "find-my-planet": {
       "name": "내 행성을 찾아라!",
       "url": "https://pwoong99.github.io/class-games/find-my-planet/",
-      "version": "v1.15",
-      "updated": "2026-12-17"
+      "version": "v1.16",
+      "updated": "2026-12-18"
     },
     "yt-repeat-player": {
       "name": "유튜브 반복 재생기",
@@ -253,26 +253,26 @@
     "fraction-bigger": {
       "name": "누가 더 클까?",
       "url": "https://pwoong99.github.io/class-games/fraction-bigger/",
-      "version": "v1.04",
-      "updated": "2026-12-17"
+      "version": "v1.05",
+      "updated": "2026-12-18"
     },
     "decimal-bingo": {
       "name": "나눗셈 빙고 놀이",
       "url": "https://pwoong99.github.io/class-games/decimal-bingo/",
-      "version": "v1.04",
-      "updated": "2026-12-17"
+      "version": "v1.05",
+      "updated": "2026-12-18"
     },
     "ratio-house": {
       "name": "알록달록 우리 집",
       "url": "https://pwoong99.github.io/class-games/ratio-house/",
-      "version": "v1.04",
-      "updated": "2026-12-17"
+      "version": "v1.05",
+      "updated": "2026-12-18"
     },
     "danso": {
       "name": "손가락 단소",
       "url": "https://pwoong99.github.io/class-games/danso/",
-      "version": "v1.2",
-      "updated": "2026-12-17"
+      "version": "v1.21",
+      "updated": "2026-12-18"
     },
     "tile-duel": {
       "name": "알록달록 숫자 타일 대결",
