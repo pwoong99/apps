@@ -94,8 +94,8 @@
     "volleyball-team": {
       "name": "배구 팀 랜덤 편성기",
       "url": "https://script.google.com/macros/s/AKfycbx5h8NzdAwNrpRIs8gmNcXuXvNWUb8d3CS1cA1ZuBToMsk3eDCSE9CzhVjiQLIyI5QxzQ/exec",
-      "version": "v1.25",
-      "updated": "2026-11-20"
+      "version": "v1.26",
+      "updated": "2026-12-21"
     },
     "reading": {
       "name": "학생 독서 활동 시스템",
