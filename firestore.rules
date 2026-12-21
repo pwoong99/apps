@@ -1,5 +1,5 @@
 rules_version = '2';
-// webapp-hub 프로젝트 전체 보안 규칙 — 웹앱 모음 페이지 · 신대 시네마 스낵바(cgv) · AI수학투어(mathTour_) · 하루 네 글자 한자(hanja_) · 수업 게임 모음(classGames_) · 숫자 타일 대결(tileDuel_)이 함께 써요.
+// webapp-hub 프로젝트 전체 보안 규칙 — 웹앱 모음 페이지 · 신대 시네마 스낵바(cgv) · AI수학투어(mathTour_) · 하루 네 글자 한자(hanja_) · 수업 게임 모음(classGames_) · 숫자 타일 대결(tileDuel_) · 비밀 숫자 코드(secretCode_)가 함께 써요.
 // 이 파일 하나를 Firebase 콘솔 → Firestore → 규칙에 통째로 붙여 넣고 「게시」하세요.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -224,6 +224,23 @@ service cloud.firestore {
     // 방 번호(4자리) 문서 하나에 게임 전체를 저장해요. 번호를 아는 사람만 읽고 쓸 수 있고(목록 보기 안 됨),
     // 쓸 때마다 v가 1씩 올라가요(두 기기가 동시에 고쳐도 덮어쓰지 않게). 지우기는 안 돼요.
     match /tileDuel_rooms/{room} {
+      allow get: if room.matches('^[0-9]{4}$');
+      allow create: if room.matches('^[0-9]{4}$')
+        && request.resource.data.keys().hasOnly(['state', 'v', 'updatedAt'])
+        && request.resource.data.state is string
+        && request.resource.data.state.size() < 60000
+        && request.resource.data.v == 1
+        && request.resource.data.updatedAt == request.time;
+      allow update: if request.resource.data.keys().hasOnly(['state', 'v', 'updatedAt'])
+        && request.resource.data.state is string
+        && request.resource.data.state.size() < 60000
+        && request.resource.data.v == resource.data.v + 1
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // ───────── 비밀 숫자 코드 (secretCode_) ─────────
+    // 숫자 타일 대결과 같은 방식: 방 번호(4자리) 문서 하나에 게임 전체, 번호를 아는 사람만 읽고 쓰기, 쓸 때마다 v +1, 지우기 안 됨
+    match /secretCode_rooms/{room} {
       allow get: if room.matches('^[0-9]{4}$');
       allow create: if room.matches('^[0-9]{4}$')
         && request.resource.data.keys().hasOnly(['state', 'v', 'updatedAt'])
