@@ -93,7 +93,10 @@
     },
     "volleyball-team": {
       "name": "배구 팀 랜덤 편성기",
-      "url": "https://script.google.com/macros/s/AKfycbx5h8NzdAwNrpRIs8gmNcXuXvNWUb8d3CS1cA1ZuBToMsk3eDCSE9CzhVjiQLIyI5QxzQ/exec",
+      "url": "https://pwoong99.github.io/apps/volleyball/",
+      "oldUrls": [
+        "https://script.google.com/macros/s/AKfycbx5h8NzdAwNrpRIs8gmNcXuXvNWUb8d3CS1cA1ZuBToMsk3eDCSE9CzhVjiQLIyI5QxzQ/exec"
+      ],
       "version": "v1.26",
       "updated": "2026-12-21"
     },
