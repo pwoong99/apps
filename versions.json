@@ -280,13 +280,13 @@
       "oldUrls": [
         "https://pwoong99.github.io/apps/tile-duel/"
       ],
-      "version": "v1.12",
+      "version": "v1.13",
       "updated": "2026-12-21"
     },
     "secret-code": {
       "name": "비밀 숫자 코드",
       "url": "https://pwoong99.github.io/family-games/secret-code/",
-      "version": "v1.01",
+      "version": "v1.1",
       "updated": "2026-12-21"
     }
   }
