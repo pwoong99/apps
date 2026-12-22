@@ -1,0 +1,227 @@
+rules_version = '2';
+
+/**
+ * guestbook-f9d21 프로젝트 보안 규칙 (방명록 + (주인공)의 전설 저장 + 수업-평가 설계 도움앱)
+ * ------------------------------------------------------------------
+ * Firebase 콘솔 → Firestore Database → 규칙 탭에 통째로 붙여 넣고 [게시]를 누르세요.
+ * 아래 관리자 이메일을 Authentication 에 만든 관리자 계정으로 바꿔 주세요.
+ *
+ * - 누구나: 방명록 설정과 공개 소감을 읽고, 열린 방명록에 소감을 남길 수 있습니다.
+ * - 관리자만: 방명록 만들기·수정·삭제, 원래 이름 보기, 소감 삭제.
+ * - 남긴 소감은 아무도 고칠 수 없습니다 (관리자도 삭제만).
+ * - (주인공)의 전설: legendRpg_saves 컬렉션에 이름별 저장. 처음 만든 이름·비밀번호(해시)는 바꿀 수 없습니다.
+ *   선생님(관리자)이 legendRpg_lock/state 를 '열림'으로 해야만 게임 열쇠를 읽고 저장할 수 있습니다.
+ *   (닫은 뒤 2분 동안은 마지막 저장만 허락)
+ * - 수업-평가 설계 도움앱: qthink_ 컬렉션. 학교 구글 계정으로 로그인하고 관리자가 승인한 교사만 씁니다.
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email in ['pwoong99@naver.com'];
+    }
+
+    /** 공개용 소감이 방명록 설정에 맞는지 확인합니다. */
+    function validEntry(d, ev) {
+      return ev.open == true
+        && d.keys().hasOnly(['role', 'name', 'affiliation', 'comment', 'createdAt'])
+        && d.keys().hasAll(['role', 'name', 'affiliation', 'comment', 'createdAt'])
+        && d.role is string && d.role in ev.roleLabels
+        && d.name is string && d.name.size() <= 20
+        && d.affiliation is string && d.affiliation.size() <= 40
+        && d.comment is string && d.comment.size() > 0 && d.comment.size() <= ev.maxComment
+        && d.createdAt == request.time;
+    }
+
+    // 고정 주소가 여는 기본 방명록
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /events/{eventId} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      // 공개용 소감 — 이름은 이미 가려진 채로 저장됩니다.
+      match /entries/{entryId} {
+        allow read: if true;
+        allow delete: if isAdmin();
+        allow update: if false;
+        allow create: if validEntry(request.resource.data,
+              get(/databases/$(database)/documents/events/$(eventId)).data)
+          && existsAfter(/databases/$(database)/documents/events/$(eventId)/private/$(entryId));
+      }
+
+      // 원래 이름 — 관리자만 읽습니다. 공개 소감과 반드시 함께 저장됩니다.
+      match /private/{entryId} {
+        allow read, delete: if isAdmin();
+        allow update: if false;
+        allow create: if request.resource.data.keys().hasOnly(['name', 'createdAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 20
+          && request.resource.data.createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/events/$(eventId)/entries/$(entryId));
+      }
+    }
+
+    // ---------- (주인공)의 전설 저장 (pwoong99/legend-rpg) ----------
+    function legendLock() {
+      return get(/databases/$(database)/documents/legendRpg_lock/state).data;
+    }
+    function legendOpen() {
+      return exists(/databases/$(database)/documents/legendRpg_lock/state) && legendLock().open == true;
+    }
+    // 닫은 뒤 2분 동안은 학생들의 마지막 저장을 받아 줌
+    function legendCanSave() {
+      return legendOpen()
+        || (exists(/databases/$(database)/documents/legendRpg_lock/state)
+            && legendLock().closedAt is timestamp
+            && request.time < legendLock().closedAt + duration.value(2, 'm'));
+    }
+    // 잠금 상태: 누구나 읽고, 관리자만 열고 닫음
+    match /legendRpg_lock/state {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // 게임 열쇠: 관리자이거나 수업이 열려 있을 때만 읽음
+    match /legendRpg_lock/key {
+      allow read: if isAdmin() || legendOpen();
+      allow write: if isAdmin();
+    }
+    function validSave(d) {
+      return d.keys().hasOnly(['name', 'pinHash', 'state', 'updatedAt'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 24
+        && d.pinHash is string && d.pinHash.size() == 64
+        && d.state is map && d.state.size() <= 20
+        && d.updatedAt == request.time;
+    }
+    match /legendRpg_saves/{saveId} {
+      allow read: if true;
+      allow create: if validSave(request.resource.data) && legendCanSave();
+      allow update: if validSave(request.resource.data) && legendCanSave()
+        && request.resource.data.name == resource.data.name
+        && request.resource.data.pinHash == resource.data.pinHash;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- 수업-평가 설계 도움앱 (pwoong99/apps 의 qthink 폴더) ----------
+    // 학교 구글 계정으로 로그인하고 관리자가 승인한 사람만 씁니다. qthink_ 컬렉션만 사용합니다.
+    function qtSignedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.matches('.*@ai[.]jne[.]kr');
+    }
+    // 첫 관리자
+    function qtRoot() {
+      return qtSignedIn() && request.auth.token.email in ['pwoong99@ai.jne.kr'];
+    }
+    function qtMe() {
+      return get(/databases/$(database)/documents/qthink_users/$(request.auth.uid)).data;
+    }
+    function qtAdmin() { return qtRoot() || (qtSignedIn() && qtMe().role == 'admin'); }
+    function qtReviewer() { return qtSignedIn() && qtMe().role == 'reviewer'; }
+    function qtHead() { return qtSignedIn() && qtMe().role == 'head'; }
+    function qtApproved() {
+      return qtRoot() || (qtSignedIn() && qtMe().role in ['head', 'reviewer', 'admin']);
+    }
+    // 학년부장은 자기 학년만, 평가 담당·관리자는 전체
+    function qtCanRead(grade) {
+      return qtAdmin() || qtReviewer() || (qtHead() && grade in qtMe().grades);
+    }
+    function qtCanWrite(grade) {
+      return qtAdmin() || (qtHead() && grade in qtMe().grades);
+    }
+    function qtPlan(planId) {
+      return get(/databases/$(database)/documents/qthink_plans/$(planId)).data;
+    }
+
+    match /qthink_users/{uid} {
+      allow get: if qtSignedIn() && (request.auth.uid == uid || qtAdmin());
+      allow list: if qtAdmin();
+      // 처음 로그인하면 '승인 대기'로만 만들 수 있음 (첫 관리자만 관리자)
+      allow create: if qtSignedIn() && request.auth.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.grades == []
+        && (request.resource.data.role == 'pending' || (qtRoot() && request.resource.data.role == 'admin'));
+      allow update: if qtAdmin()
+        || (qtSignedIn() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'wish']));
+      allow delete: if qtAdmin();
+    }
+
+    // 기준 자료: 승인된 사람은 읽고, 관리자가 고침 (K-DOT 동사 사전은 평가 담당도)
+    match /qthink_ref/{docId} {
+      allow read: if qtApproved();
+      allow write: if qtAdmin() || (docId == 'kdotVerbs' && qtReviewer());
+    }
+    match /qthink_standards/{docId} {
+      allow read: if qtApproved();
+      allow write: if qtAdmin();
+    }
+    match /qthink_units/{docId} {
+      allow read: if qtApproved();
+      allow write: if qtAdmin();
+    }
+
+    match /qthink_plans/{planId} {
+      allow read: if qtCanRead(resource.data.grade);
+      allow create: if qtCanWrite(request.resource.data.grade)
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.status == 'draft'
+        && request.resource.data.rev == 1;
+      allow update: if request.resource.data.rev == resource.data.rev + 1
+        && request.resource.data.owner == resource.data.owner
+        && (qtAdmin()
+          // 학년부장: 내용은 '작성 중·보완 요청'일 때만 고치고, 승인은 할 수 없음
+          || (qtCanWrite(resource.data.grade) && qtCanWrite(request.resource.data.grade)
+              && (request.resource.data.status in ['draft', 'requested']
+                  || (request.resource.data.status == 'revise' && resource.data.status == 'revise'))
+              && (request.resource.data.status in ['draft', 'revise']
+                  || request.resource.data.data == resource.data.data))
+          // 평가 담당: 검토 결과만 바꿈
+          || (qtReviewer()
+              && resource.data.status in ['requested', 'approved']
+              && request.resource.data.status in ['approved', 'revise']
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['status', 'reviewedBy', 'reviewedAt', 'rev', 'updatedAt', 'updatedBy'])));
+      allow delete: if qtAdmin();
+
+      match /versions/{id} {
+        allow read: if qtCanRead(qtPlan(planId).grade);
+        allow create: if qtCanWrite(qtPlan(planId).grade) && request.resource.data.by == request.auth.uid;
+        allow update, delete: if false;
+      }
+      match /comments/{id} {
+        allow read: if qtCanRead(qtPlan(planId).grade);
+        allow create: if qtCanRead(qtPlan(planId).grade) && request.resource.data.by == request.auth.uid;
+        allow update: if qtCanRead(qtPlan(planId).grade)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done']);
+        allow delete: if qtAdmin();
+      }
+      // 시범 채점 결과 (가상 답안)
+      match /grades/{id} {
+        allow read: if qtCanRead(qtPlan(planId).grade);
+        allow create: if qtCanRead(qtPlan(planId).grade) && request.resource.data.by == request.auth.uid;
+        allow update: if qtCanRead(qtPlan(planId).grade)
+          && resource.data.by == request.auth.uid && request.resource.data.by == request.auth.uid;
+        allow delete: if qtAdmin();
+      }
+    }
+
+    // 학년 피드백 문장 은행
+    match /qthink_bank/{id} {
+      allow read: if qtCanRead(resource.data.grade);
+      allow create: if qtCanWrite(request.resource.data.grade) && request.resource.data.by == request.auth.uid;
+      allow delete: if qtAdmin() || (qtApproved() && resource.data.by == request.auth.uid);
+    }
+    // 사용 기록
+    match /qthink_logs/{id} {
+      allow read: if qtAdmin();
+      allow create: if qtApproved() && request.resource.data.by == request.auth.uid
+        && request.resource.data.what is string && request.resource.data.what.size() <= 200;
+    }
+  }
+}
