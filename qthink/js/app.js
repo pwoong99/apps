@@ -3,6 +3,7 @@ import { VERSION, MAKER, ROLES, STATUS, SUBJECTS, bandOf } from "./config.js";
 import { openStore, errText, ConflictError, seedInto } from "./store.js";
 import * as L from "./logic.js";
 import { pages, stdList, vagueView } from "./steps.js";
+import { SEC, STEP_SEC, unitKey, unitName, unitSort, codesIn, pick, forAI, show } from "./guide.js";
 import { buildPrompt, askAI, parseAnswer } from "./ai.js";
 import { $, $$, esc, get, set, when, btn, chip, note, field, toast, modal, closeModal, ask, grow } from "./ui.js";
 import { adminView, adminActs, adminInputs } from "./admin.js";
@@ -62,12 +63,14 @@ async function openPlan(id) {
   [X.ui.comments, X.ui.grades] = await Promise.all([X.S.listComments(id), X.S.listGrades(id)]);
 }
 const setRO = () => { X.ro = X.me.role === "reviewer" || !["draft", "revise"].includes(X.P.status); };
-async function prep() { // 1단계에 필요한 성취기준·단원 목록
+async function prep() { // 고른 지도서 단원(모든 단계)과 1단계에 필요한 성취기준·단원 목록
+  const gs = X.P.data.s1.guides, gk = X.P.grade + gs.join("\n");
+  if (X.ui.guideKey !== gk) { const subs = [...new Set(gs.map(k => k.split("|").slice(0, 2).join("|")))]; const all = (await Promise.all(subs.map(k => X.S.getUnits(+k.split("|")[0], k.split("|")[1])))).flat(); X.ui.guides = gs.map(k => all.find(u => unitKey(u) === k)).filter(Boolean); X.ui.guideKey = gk; }
   if (X.ui.step !== 1) return;
   const { P, S } = X, d = P.data.s1, key = bandOf(P.grade) + d.subjects.join() + P.grade;
   if (X.ui.stdKey === key) return;
   X.ui.std = (await Promise.all(d.subjects.map(s => S.getStandards(s, bandOf(P.grade))))).flat();
-  X.ui.units = (await Promise.all(d.subjects.map(s => S.getUnits(P.grade, s)))).flat();
+  X.ui.units = (await Promise.all(d.subjects.map(async s => (await S.getUnits(P.grade, s)).sort(unitSort)))).flat();
   X.ui.stdKey = key;
 }
 
@@ -179,7 +182,8 @@ function help(n) {
     9: "잘한 반응: 채운 기준을 짚고 넓히는 질문. 부분 반응: 해낸 것 다음에 빠진 것 하나. 오개념: 비교하거나 반례를 떠올리는 질문. 무응답: 바로 할 수 있는 작은 첫 단계. 정답을 대신 써 주지 않고, 고칠 점은 한 번에 하나만 줘요.",
     10: "보완할 것이 있으면 단계 단추를 눌러 바로 갈 수 있어요. 모두 갖추지 않아도 검토를 요청할 수 있어요."
   };
-  return `<section><h3>도움말</h3><p>${T[n]}</p>${box("K-DOT 사고 수준표", [2, 5].includes(n) ? lv : "", n === 2)}${box("교과별 K-DOT", [2, 5].includes(n) ? sub : "")}${box("질문중심수업 유형", [7].includes(n) ? (ref.lessonTypes || []).map(t => `<dl><dt>${esc(t.name)}</dt><dd>${esc(t.how)}<br><small>${esc(t.when)}</small></dd></dl>`).join("") : "", true)}${n === 4 ? (ref.subjectAssess || []).filter(a => d.s1.subjects.includes(a.subject)).map(a => box(`교육과정의 ${a.subject} 평가 방향과 방법`, `<p class="pre">${esc(a.text)}</p>`)).join("") : ""}${box("참고할 예시 문항", [5, 6].includes(n) ? exs : "")}</section>`;
+  const mine = d.s1.codes.map(c => c.code), guide = (X.ui.guides || []).map(u => { const t = STEP_SEC[n].map(k => [k, pick(u.sec?.[k] || "", codesIn(u.codes).filter(c => mine.includes(c)))]).filter(x => x[1]); return t.length ? `<h4>${esc(u.subject)} ${esc(unitName(u))}</h4>${t.map(([k, x]) => box(SEC[k], show(x))).join("")}` : ""; }).join("");
+  return `${guide ? `<section class="guide"><h3>지도서 자료</h3>${guide}</section>` : ""}<section><h3>도움말</h3><p>${T[n]}</p>${box("K-DOT 사고 수준표", [2, 5].includes(n) ? lv : "", n === 2)}${box("교과별 K-DOT", [2, 5].includes(n) ? sub : "")}${box("질문중심수업 유형", [7].includes(n) ? (ref.lessonTypes || []).map(t => `<dl><dt>${esc(t.name)}</dt><dd>${esc(t.how)}<br><small>${esc(t.when)}</small></dd></dl>`).join("") : "", true)}${n === 4 ? (ref.subjectAssess || []).filter(a => d.s1.subjects.includes(a.subject)).map(a => box(`교육과정의 ${a.subject} 평가 방향과 방법`, `<p class="pre">${esc(a.text)}</p>`)).join("") : ""}${box("참고할 예시 문항", [5, 6].includes(n) ? exs : "")}</section>`;
 }
 
 /* ---------------- AI ---------------- */
@@ -196,7 +200,7 @@ const VARS = {
   "AI-7": () => { const d = X.P.data, tmp = { ...X.P, data: { ...d, s7: { lessons: d.s7.lessons.length ? d.s7.lessons : Array.from({ length: +d.s1.lessons || 1 }, () => ({})) } } }; const rec = [["처음", 0], ["가운데", Math.floor(tmp.data.s7.lessons.length / 2)], ["마지막", tmp.data.s7.lessons.length - 1]].map(([n, i]) => `${n}: ${L.recommendTypes(tmp, i, X.ref).map(r => r.type).join(", ")}`).join(" / "); return { 형태: d.s1.form, "차시 수": d.s1.lessons, "평가 요소와 문항": d.s2.elements.map((e, i) => `${elLine(e, i)} / ${d.s4.map[e.id]?.main || "방법 미정"}\n${itemText(e.id)}`).join("\n"), "평가 차시": X.ui.starNo || L.numberLessons(d.s7.lessons).filter(l => l.star).map(l => l.label).join(", ") || "미정", "수업 유형 메뉴": X.ref.lessonTypes.map(t => `${t.name}(${t.how})`).join(" / "), "공통 뼈대": X.ref.frames.map(f => f.text).join(" / "), "규칙 추천 유형": rec }; },
   "AI-8": id => { const d = X.P.data; return { "평가 장면": d.s9.items[id]?.scene, 문항: itemText(id), "체크 항목": (d.s6.items[id]?.checks || []).map((c, i) => `C${i + 1}. ${c.text}`).join("\n"), "문장 은행": (X.ui.bank || []).slice(0, 12).map(b => `[${b.type}] ${b.say}`).join("\n") }; }
 };
-const varsFor = (id, ctx) => { const d = X.P.data; return Object.fromEntries(Object.entries({ 학년: X.P.grade, 교과: d.s1.subjects.join(", "), 단원명: `${d.s1.unit} (${d.s1.form})`, "핵심 질문": d.s3.question, "단원 구성": d.s1.outline, ...VARS[id](ctx) }).map(([k, v]) => [k, String(v ?? "")])); };
+const varsFor = (id, ctx) => { const d = X.P.data; return Object.fromEntries(Object.entries({ 학년: X.P.grade, 교과: d.s1.subjects.join(", "), 단원명: `${d.s1.unit} (${d.s1.form})`, "핵심 질문": d.s3.question, "단원 구성": d.s1.outline, "지도서 자료": forAI(id, X.ui.guides || [], (elOf(ctx)?.code ? [elOf(ctx).code] : d.s1.codes.map(c => c.code))), ...VARS[id](ctx) }).map(([k, v]) => [k, String(v ?? "")])); };
 const promptFor = (id, ctx) => buildPrompt(X.ref.prompts, id, varsFor(id, ctx));
 const TAKE = {
   "AI-1": (_, r) => { X.ui.cand["AI-1"] = r.elements.filter(e => e.text).map(e => ({ ...e, category: L.CATS.includes(e.category) ? e.category : "과정·기능" })); },
@@ -228,6 +232,14 @@ function manual(key) {
 const D = () => X.P.data, re = n => { mark(n); render(); };
 const x6 = id => D().s6.items[id];
 export const newLesson = o => ({ id: L.uid("l"), span: 1, question: "", activity: "", types: [], typeReason: "", formative: "", els: [], star: false, frame: { a: false, b: false, c: false }, ...o });
+function putGuides(now) { // 지도서 단원 목록을 바꾸고 성취기준·단원 구성을 맞춥니다. 평가 요소에 쓴 성취기준은 남깁니다.
+  const s = D().s1, was = X.ui.guides || [], keep = new Set([...now.flatMap(g => codesIn(g.codes)), ...D().s2.elements.map(e => e.code)]), old = new Set(was.flatMap(g => codesIn(g.codes))), before = new Set(was.map(unitKey));
+  s.codes = s.codes.filter(c => keep.has(c.code) || !old.has(c.code));
+  for (const g of now) if (!before.has(unitKey(g))) for (const c of codesIn(g.codes)) { const f = X.ui.std.find(x => x.code === c); if (f && !s.codes.some(x => x.code === c)) s.codes.push({ ...f }); }
+  const line = g => [now.length > 1 && `[${g.subject} ${unitName(g)}]`, g.publisher && `출판사: ${g.publisher}`, g.intro && `도입 질문: ${g.intro}`, g.outline && `차시 구성:\n${g.outline}`].filter(Boolean).join("\n");
+  Object.assign(s, { guides: now.map(unitKey), outline: now.map(line).join("\n\n"), publisher: [...new Set(now.map(g => g.publisher).filter(Boolean))].join(", ") });
+  if (now.length === 1) Object.assign(s, { unit: now[0].project ? now[0].title : unitName(now[0]), lessons: +now[0].lessons || s.lessons, form: now[0].project ? "프로젝트" : "단원" });
+}
 const acts = {
   login: async () => { try { await X.S.signIn(); } catch (e) { loadMsg = errText(e); render(); } },
   logout: async () => { if (X.P) { await flush(); await snapshot(); } X.P = null; await X.S.signOut(); },
@@ -243,9 +255,13 @@ const acts = {
   go: n => { location.hash = `p/${X.P.id}/${n}`; },
   okStale: n => { delete D().stale[n]; mark(0); dirty = true; render(); },
   // 1
-  subject: async s => { const a = D().s1.subjects; a.includes(s) ? a.splice(a.indexOf(s), 1) : a.push(s); mark(1); await prep(); render(); },
+  subject: async s => { const a = D().s1.subjects; a.includes(s) ? a.splice(a.indexOf(s), 1) : a.push(s); const gs = X.ui.guides || []; if (!a.includes(s) && gs.some(g => g.subject === s)) putGuides(gs.filter(g => g.subject !== s)); mark(1); await prep(); render(); },
   setV: a => { const [p, v] = a.split("|"); set(D(), p, v); re(+p[1]); },
-  unit: i => { const u = X.ui.units[+i], s = D().s1; Object.assign(s, { unit: (u.no ? u.no + ". " : "") + u.title, lessons: +u.lessons || s.lessons, publisher: u.publisher || "", outline: [u.publisher && `출판사: ${u.publisher}`, u.intro && `도입 질문: ${u.intro}`, u.outline && `차시 구성: ${u.outline}`].filter(Boolean).join("\n") }); for (const c of (u.codes || "").match(/\[[^\]]+\]/g) || []) { const f = X.ui.std.find(k => k.code === c); if (f && !s.codes.some(k => k.code === c)) s.codes.push({ ...f }); } re(1); },
+  // 같은 교과의 다른 단원을 고르면 바꾸고, 다른 교과 단원은 함께 둡니다. 다시 누르면 뺍니다.
+  unit: async i => {
+    const u = X.ui.units[+i], cur = X.ui.guides || [], k = unitKey(u), had = cur.some(g => unitKey(g) === k);
+    putGuides([...cur.filter(g => g.subject !== u.subject), ...(had ? [] : [u])]); mark(1); await prep(); render();
+  },
   pickCode: c => { const s = X.ui.std.find(k => k.code === c); D().s1.codes.push({ ...s }); re(1); },
   dropCode: c => { D().s1.codes = D().s1.codes.filter(k => k.code !== c); re(1); },
   addCode: () => { let c = $("#ncode").value.trim(); const t = $("#ntext").value.trim(); if (!c || !t) return toast("코드와 성취기준을 모두 적어 주세요.", true); if (!c.startsWith("[")) c = `[${c}]`; if (D().s1.codes.some(k => k.code === c)) return toast("이미 고른 성취기준이에요.", true); D().s1.codes.push({ code: c, text: t, subject: D().s1.subjects[0] || "", area: "", note: "", consider: "", big: "", know: "", skill: "", attitude: "", A: "", B: "", C: "" }); re(1); },

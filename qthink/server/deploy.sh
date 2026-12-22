@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
-# Google Cloud Shell(shell.cloud.google.com)에서 실행합니다. 키는 화면에 보이지 않게 입력받아 Secret Manager에만 넣습니다.
+# Google Cloud Shell(shell.cloud.google.com)에서 처음 한 번 실행합니다. 서버 코드가 바뀌었을 때도 다시 실행하면 됩니다.
+# Gemini 키는 여기서 넣지 않습니다. 끝난 뒤 앱의 [관리자 → AI 연결]에서 등록합니다.
 set -euo pipefail
 P=guestbook-f9d21
+SA="qthink-ai@$P.iam.gserviceaccount.com"
+S=GEMINI_API_KEY
 cd "$(dirname "$0")/.."
 FB="npx --yes firebase-tools@13"
 echo "1/4 로그인 확인"
+gcloud projects describe "$P" >/dev/null 2>&1 || { echo "이 계정으로는 $P 프로젝트를 열 수 없어요. 프로젝트 주인 계정으로 Cloud Shell을 열어 주세요."; exit 1; }
 $FB projects:list 2>/dev/null | grep -q "$P" || $FB login --no-localhost
 $FB projects:list | grep -q "$P" || { echo "이 계정에는 $P 프로젝트가 보이지 않아요. 프로젝트 주인 계정으로 로그인해 주세요."; exit 1; }
-echo "2/4 Gemini 키"
-if $FB functions:secrets:get GEMINI_API_KEY --project "$P" >/dev/null 2>&1; then read -rp "이미 넣은 키가 있어요. 새 키로 바꿀까요? (y/N) " A; else A=y; fi
-if [[ "$A" == y ]]; then
-  read -rsp "Gemini API 키를 붙여 넣고 Enter (화면에 보이지 않아요): " K; echo
-  [[ -n "$K" ]] || { echo "키가 비어 있어요."; exit 1; }
-  printf '%s' "$K" | $FB functions:secrets:set GEMINI_API_KEY --data-file - --project "$P"; unset K
-fi
+echo "2/4 키 보관함과 서버 전용 계정"
+gcloud services enable secretmanager.googleapis.com iam.googleapis.com --project "$P" --quiet
+gcloud secrets describe "$S" --project "$P" >/dev/null 2>&1 || gcloud secrets create "$S" --replication-policy=automatic --project "$P" --quiet
+gcloud iam service-accounts describe "$SA" --project "$P" >/dev/null 2>&1 || gcloud iam service-accounts create qthink-ai --display-name "qthink AI server" --project "$P" --quiet
+again() { for i in 1 2 3 4 5 6; do "$@" >/dev/null 2>/tmp/qthink-err && return 0; sleep 5; done; cat /tmp/qthink-err; return 1; } # 새 계정이 알려지기까지 잠시 걸릴 수 있음
+# 이 계정은 DB와 이 키 하나만 다룰 수 있습니다
+for R in roles/datastore.user roles/logging.logWriter; do again gcloud projects add-iam-policy-binding "$P" --member "serviceAccount:$SA" --role "$R" --condition=None --quiet; done
+for R in roles/secretmanager.secretAccessor roles/secretmanager.secretVersionManager; do again gcloud secrets add-iam-policy-binding "$S" --member "serviceAccount:$SA" --role "$R" --project "$P" --quiet; done
 echo "3/4 준비"
 (cd server && npm ci --no-audit --no-fund)
 echo "4/4 올리기"
@@ -21,4 +26,4 @@ ONLY=functions:qthink
 read -rp "보안 규칙(firestore.rules)도 함께 게시할까요? 콘솔에서 따로 고친 규칙은 덮어써져요. (y/N) " R
 [[ "$R" == y ]] && ONLY="$ONLY,firestore:rules"
 $FB deploy --only "$ONLY" --project "$P"
-echo "끝났어요. 앱의 [관리자 → AI 연결]에서 연결을 확인해 주세요."
+echo "끝났어요. 앱의 [관리자 → AI 연결]에서 Gemini 키를 등록해 주세요."

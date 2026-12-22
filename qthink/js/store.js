@@ -45,6 +45,11 @@ async function fireStore() {
   S.signIn = () => { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ hd: ALLOWED_DOMAIN, prompt: "select_account" }); return U.signInWithPopup(auth, p); };
   S.signOut = () => U.signOut(auth);
   S.callAI = async (id, vars, retry) => (await call({ id, vars, retry })).data.text;
+  // 키 등록·삭제는 구글 로그인을 한 번 더 확인한 뒤 서버로 바로 보냅니다. 화면과 DB에는 남기지 않습니다.
+  S.keyAdmin = async (action, key) => {
+    if (action !== "status") { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ login_hint: auth.currentUser.email, prompt: "select_account" }); await U.reauthenticateWithPopup(auth.currentUser, p); await auth.currentUser.getIdToken(true); }
+    return (await N.httpsCallable(N.getFunctions(app, "asia-northeast3"), "qthinkKey", { timeout: 115000 })({ action, ...(key ? { key } : {}) })).data;
+  };
   S.sendWish = async (name, wish) => { await F.updateDoc(doc("qthink_users", S.me.uid), { name, wish }); Object.assign(S.me, { name, wish }); };
   S.listUsers = async () => rows(await F.getDocs(col("qthink_users")));
   S.setUser = (uid, patch) => F.updateDoc(doc("qthink_users", uid), clean(patch));
@@ -100,6 +105,7 @@ export function errText(e) {
   if (c.includes("permission-denied")) return "권한이 없어요. 보안 규칙이 게시되었는지, 내 역할과 학년이 맞는지 확인해 주세요.";
   if (c.includes("unauthorized-domain")) return "이 주소가 Firebase 로그인 허용 목록에 없어요. (Authentication → 설정 → 승인된 도메인)";
   if (c.includes("operation-not-allowed") || c.includes("configuration-not-found")) return "Firebase에서 Google 로그인이 아직 켜져 있지 않아요. (Authentication → 로그인 방법)";
+  if (c.includes("user-mismatch")) return "지금 로그인한 계정과 다른 계정이에요. 같은 계정으로 다시 확인해 주세요.";
   if (c.includes("popup-closed") || c.includes("cancelled-popup")) return "로그인 창이 닫혔어요. 다시 눌러 주세요.";
   if (c.includes("popup-blocked")) return "팝업이 막혀 있어요. 주소창에서 팝업을 허용해 주세요.";
   if (c.includes("resource-exhausted")) return "오늘 쓸 수 있는 데이터 사용량을 넘었어요. 내일 다시 시도해 주세요.";

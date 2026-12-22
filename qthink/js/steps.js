@@ -1,6 +1,7 @@
 // 설계 1~10단계 화면
 import { SUBJECTS, bandOf, STATUS } from "./config.js";
 import * as L from "./logic.js";
+import { unitKey, unitName } from "./guide.js";
 import { esc, input, area, select, check, btn, chip, field, kbadge, note, when } from "./ui.js";
 
 const opt = (a, f) => a.map(f).join("");
@@ -25,7 +26,7 @@ export const pages = {
       ${field("차시 수", "", input("s1.lessons", d.lessons, { type: "number", min: 1, max: 60, label: "차시 수" }))}</div>
       ${field("교과", "여러 교과를 함께 고를 수 있어요", `<div class="chips">${opt(subs, s => chip("subject", s, d.subjects.includes(s), s))}</div>`)}
       ${field("형태", "", `<div class="chips">${["단원", "프로젝트"].map(f => chip("setV", f, d.form === f, `s1.form|${f}`)).join("")}</div>`)}
-      ${units.length ? field("교과서 단원에서 고르기", "고르면 단원명·차시 수·단원 구성이 채워져요", `<div class="chips">${opt(units, (u, i) => chip("unit", `${esc(u.no ? u.no + ". " : "")}${esc(u.title)}`, d.unit.includes(u.title), String(ui.units.indexOf(u))))}</div>`) : ""}
+      ${units.length ? field("교과서 단원에서 고르기", "고르면 단원명·차시 수·성취기준·단원 구성이 채워지고, 지도서 자료가 단계마다 함께 나와요. 다시 누르면 빠져요", `<div class="chips">${opt(units, (u, i) => chip("unit", `${d.subjects.length > 1 ? esc(u.subject) + " " : ""}${esc(unitName(u))}`, d.guides.includes(unitKey(u)), String(ui.units.indexOf(u))))}</div>`) : ""}
       ${field(d.form === "단원" ? "단원명" : "프로젝트명", "", input("s1.unit", d.unit, { ph: d.form === "단원" ? "예) 4. 지구의 운동" : "예) 우리 마을 문제 해결단" }))}
       <details ${d.outline ? "open" : ""}><summary>교과서 단원 구성·도입 질문 (있으면 추천이 더 정확해져요)</summary>${area("s1.outline", d.outline, { rows: 3, ph: "차시별 주제, 단원 도입 질문, 출판사 등을 붙여 넣으세요" })}</details></section>
     <section class="card"><h3>고른 성취기준 <span class="cnt">${d.codes.length}</span></h3>

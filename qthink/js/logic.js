@@ -21,7 +21,7 @@ export const STEPS = [
 
 export function emptyData() {
   return {
-    s1: { semester: 1, subjects: [], form: "단원", unit: "", lessons: 10, area: "", publisher: "", outline: "", codes: [] },
+    s1: { semester: 1, subjects: [], form: "단원", unit: "", lessons: 10, area: "", publisher: "", outline: "", codes: [], guides: [] },
     s2: { elements: [] },
     s3: { question: "", from: "", links: [], subs: ["", ""], check: {} },
     s4: { map: {} }, s5: { items: {} }, s6: { items: {} },
