@@ -10,7 +10,7 @@ import { adminView, adminActs, adminInputs } from "./admin.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 export const X = { S: null, P: null, ref: {}, me: null, ro: false, view: "load", ui: {} };
-const freshUI = () => ({ step: 1, busy: {}, err: {}, cand: {}, grades: [], comments: [], q: "", side: "help" });
+const freshUI = () => ({ step: 1, busy: {}, err: {}, cand: {}, filled: {}, grades: [], comments: [], q: "", side: "help" });
 let timer = 0, saving = null, dirty = false, changed = new Set(), rev = 0, loadMsg = "";
 const setting = () => X.ref.settings?.[0] || {};
 
@@ -202,24 +202,59 @@ const VARS = {
 };
 const varsFor = (id, ctx) => { const d = X.P.data; return Object.fromEntries(Object.entries({ 학년: X.P.grade, 교과: d.s1.subjects.join(", "), 단원명: `${d.s1.unit} (${d.s1.form})`, "핵심 질문": d.s3.question, "단원 구성": d.s1.outline, "지도서 자료": forAI(id, X.ui.guides || [], (elOf(ctx)?.code ? [elOf(ctx).code] : d.s1.codes.map(c => c.code))), ...VARS[id](ctx) }).map(([k, v]) => [k, String(v ?? "")])); };
 const promptFor = (id, ctx) => buildPrompt(X.ref.prompts, id, varsFor(id, ctx));
+const plain = v => (v == null ? "" : Array.isArray(v) ? v.map(plain).filter(Boolean).join("\n") : typeof v === "object" ? Object.entries(v).map(([k, x]) => `${k}: ${plain(x)}`).join("\n") : String(v));
+// AI 초안을 바로 채웁니다. 이미 쓴 내용이 있으면 변경 기록에 남기고, 되돌릴 수 있게 들고 있습니다.
+async function fill(id, ctx, paths, put, msg = "AI 초안으로 채웠어요. 바로 고쳐 써도 돼요.") {
+  const P = X.P, step = +paths[0][1], had = L.hasText(paths.map(p => get(D(), p)));
+  if (had) await keep(step);
+  if (X.P !== P || X.ro) return;
+  const prev = had ? paths.map(p => [p, JSON.stringify(get(D(), p) ?? null)]) : null;
+  put(); mark(step); X.ui.filled[`${id}|${ctx}`] = { prev }; toast(msg);
+}
+async function keep(step) { changed.add(step); dirty = true; await flush(); await snapshot(); }
 const TAKE = {
-  "AI-1": (_, r) => { X.ui.cand["AI-1"] = r.elements.filter(e => e.text).map(e => ({ ...e, category: L.CATS.includes(e.category) ? e.category : "과정·기능" })); },
+  "AI-1": (_, r) => {
+    const list = X.ui.cand["AI-1"] = r.elements.filter(e => e.text).map(e => ({ ...e, category: L.CATS.includes(e.category) ? e.category : "과정·기능" }));
+    if (D().s2.elements.length) return toast("추천이 왔어요. 이미 담은 평가 요소는 그대로 두었어요.");
+    for (const c of L.firstPicks(list, c => codeFor(c.source), Math.min(5, Math.max(3, D().s1.codes.length)))) c.eid = addEl(c.category, c.text, c.source, true);
+    X.ui.filled["AI-1|"] = {}; toast("평가 요소를 채웠어요. 바로 고치거나 빼도 돼요.");
+  },
   "AI-2": (id, r) => { const e = elOf(id); if (!e) return; Object.assign(e, { kdot: +r.level, reason: `${r.reason} (AI 추천, 확신 ${r.confidence || "보통"})`, judged: "AI", up: r.up?.text && +r.level < 5 ? r.up : null, down: r.down?.text && +r.level > 1 ? r.down : null }); mark(2); },
-  "AI-3": (_, r) => { X.ui.cand["AI-3"] = r; X.ui.checkedQ = X.P.data.s3.question; },
-  "AI-4": (id, r) => { X.ui.cand["AI-4|" + id] = r; }, "AI-5": (id, r) => { X.ui.cand["AI-5|" + id] = r; },
+  "AI-3": (_, r) => { // 선생님이 쓴 질문이 있으면 그대로 두고 점검 결과와 후보만 보여 줍니다
+    X.ui.cand["AI-3"] = r; X.ui.checkedQ = D().s3.question; if (D().s3.question.trim() || !r.questions[0]?.text) return;
+    putQ(r.questions[0]); mark(3); X.ui.filled["AI-3|"] = {}; toast("핵심 질문을 채웠어요. 바로 고쳐 써도 돼요.");
+  },
+  "AI-4": (id, r) => {
+    const M = X.ref.methods.find(m => m.name === D().s4.map[id]?.main), norm = t => t.replace(/\s|\(.*?\)/g, ""), f = {};
+    for (const k of M?.fields || []) { const hit = Object.keys(r.fields).find(q => [k.label, k.key].some(w => norm(w) === norm(q))), v = hit && plain(r.fields[hit]); if (v) f[k.key] = v; }
+    if (!Object.keys(f).length) throw new Error("AI 답이 이 평가 방법의 칸과 맞지 않았어요. 다시 한번 눌러 주세요.");
+    return fill("AI-4", id, [`s5.items.${id}.fields`], () => { set(D(), `s5.items.${id}.fields`, { ...D().s5.items[id]?.fields, ...f }); X.ui.cand["AI-4|" + id] = { kdot_match: r.kdot_match, materials: r.materials }; });
+  },
+  "AI-5": (id, r) => {
+    const checks = r.checks.filter(k => k.text).slice(0, 4).map(k => ({ id: L.uid("c"), text: k.text })), m = mode6(id);
+    let rule = (r.rule || []).map(q => ({ level: String(q.level).replace(/점$/, ""), min: +q.min, condition: q.condition || "" }));
+    if (!rule.length || rule.some(q => !Number.isInteger(q.min))) rule = L.defaultRule(m.mode, checks.length, +m.points || 3);
+    const x = { ...m, checks, rule, borderline: (r.borderline || []).map(b => ({ answer: b.answer || "", judge: String(b.judge || ""), why: b.why || "" })), samples: (r.samples || []).slice(0, 6).map(s => ({ id: L.uid("a"), level: String(s.level || ""), answer: s.answer || "" })) };
+    return fill("AI-5", id, [`s6.items.${id}`], () => { X.ui.cand["AI-5|" + id] = x6(id)?.checks?.some(c => c.text.trim()) ? { vague: r.vague } : {}; D().s6.items[id] = x; if (X.ui.grading?.el === id) X.ui.grading = null; });
+  },
   "AI-6": async (id, r) => {
     const x = X.P.data.s6.items[id], marks = {}, unclear = [];
     x.samples.forEach((s, i) => { const a = r.results.find(q => +q.answer_no === i + 1); marks[s.id] = {}; x.checks.forEach((c, k) => { const cid = "C" + (k + 1), u = (a?.unclear || []).find(q => q.id === cid), m = (a?.checks || []).find(q => q.id === cid); marks[s.id][c.id] = u ? null : typeof m?.met === "boolean" ? m.met : null; if (u) unclear.push(`${i + 1}번 답안 ${cid}: ${u.why}`); }); });
     await X.S.setGrade(X.P.id, `${id}_ai_${X.me.uid}`, { el: id, hash: L.rubricHash(x), name: "AI", ai: true, marks, unclear }); X.ui.grades = await X.S.listGrades(X.P.id);
   },
-  "AI-7": (_, r) => { X.ui.cand["AI-7"] = r; },
-  "AI-8": (id, r) => { const o = {}; for (const q of r.responses) { const k = L.BRANCH.find(([, t]) => (q.type || "").startsWith(t.slice(0, 2)))?.[0]; if (k) o[k] = { example: q.example || "", misconception: q.misconception || "", say: q.feedback?.say || "", question: q.feedback?.question || "", next: q.feedback?.next || "" }; } X.ui.cand["AI-8|" + id] = o; }
+  "AI-7": (_, r) => {
+    const els = D().s2.elements, names = X.ref.lessonTypes.map(t => t.name), scenes = {};
+    const lessons = r.lessons.map(l => newLesson({ question: l.question || "", activity: l.activity || "", types: (l.types || []).filter(t => names.includes(t)).slice(0, 2), typeReason: l.type_reason || "", formative: plain(l.formative), star: !!l.star, els: els.filter((e, i) => plain(l.formative).includes(e.text) || new RegExp(`평가 요소 ?${i + 1}(?!\\d)`).test(plain(l.formative))).map(e => e.id) }));
+    for (const s of r.star_detail || []) { const i = r.lessons.findIndex(l => String(l.no) === String(s.no)); if (i < 0) continue; const o = {}; for (const q of s.steps || []) if (q.step && "THINK".includes(q.step)) o[q.step] = { min: parseInt(q.minutes) || 0, teacher: q.teacher || "", student: q.student || "", scene: q.scene || "", support: q.support || "" }; scenes[lessons[i].id] = { intent: "", steps: o }; }
+    return fill("AI-7", "", ["s7", "s8"], () => { D().s7 = { ...D().s7, lessons, experiences: (r.experiences || []).map(e => ({ what: e.what || "", why: e.why || "", lesson: parseInt(e.lesson) || "" })) }; D().s8 = { ...D().s8, scenes }; X.ui.starNo = undefined; changed.add(8); }, "차시 흐름과 평가 장면(8단계)을 채웠어요. 공통 뼈대와 평가 요소 연결을 확인해 주세요.").then(() => { delete D()?.stale[8]; });
+  },
+  "AI-8": (id, r) => { const o = {}; for (const q of r.responses) { const k = L.BRANCH.find(([, t]) => (q.type || "").startsWith(t.slice(0, 2)))?.[0]; if (k) o[k] = { example: q.example || "", misconception: q.misconception || "", say: q.feedback?.say || "", question: q.feedback?.question || "", next: q.feedback?.next || "" }; } if (!Object.keys(o).length) throw new Error("AI 답의 형식이 맞지 않았어요. 다시 한번 눌러 주세요."); return fill("AI-8", id, L.BRANCH.map(([k]) => `s9.items.${id}.${k}`), () => { for (const k in o) set(D(), `s9.items.${id}.${k}`, o[k]); }); }
 };
 async function runAI(key) {
   const [id, ctx] = key.split("|"), P = X.P;
   if (!setting().aiOn) return manual(key);
   X.ui.busy[key] = true; delete X.ui.err[key]; render();
-  try { const r = await askAI(X.S, id, varsFor(id, ctx)); if (X.P !== P) return; await TAKE[id](ctx, r); }
+  try { const r = await askAI(X.S, id, varsFor(id, ctx)); if (X.P !== P) return; if (X.ro && id !== "AI-6") throw new Error("AI가 답하는 동안 고칠 수 없는 상태로 바뀌어서 채우지 않았어요."); if (!ctx || elOf(ctx)) await TAKE[id](ctx, r); }
   catch (e) { console.error(e); if (X.P === P) X.ui.err[key] = errText(e); }
   if (X.P === P) { delete X.ui.busy[key]; soft(true); }
 }
@@ -266,22 +301,20 @@ const acts = {
   dropCode: c => { D().s1.codes = D().s1.codes.filter(k => k.code !== c); re(1); },
   addCode: () => { let c = $("#ncode").value.trim(); const t = $("#ntext").value.trim(); if (!c || !t) return toast("코드와 성취기준을 모두 적어 주세요.", true); if (!c.startsWith("[")) c = `[${c}]`; if (D().s1.codes.some(k => k.code === c)) return toast("이미 고른 성취기준이에요.", true); D().s1.codes.push({ code: c, text: t, subject: D().s1.subjects[0] || "", area: "", note: "", consider: "", big: "", know: "", skill: "", attitude: "", A: "", B: "", C: "" }); re(1); },
   // 2
-  pickEl: i => { const c = X.ui.cand["AI-1"][+i]; c.used = true; addEl(c.category, c.text, c.source); },
+  pickEl: i => { const c = X.ui.cand["AI-1"][+i]; c.eid = addEl(c.category, c.text, c.source); },
   addEl: c => addEl(c, ""),
-  delEl: async id => { const d = D(); if ((d.s5.items[id] || d.s6.items[id]) && !(await ask("평가 요소 빼기", "이 평가 요소로 만든 문항과 채점기준도 함께 사라져요. 뺄까요? (변경 기록에서 되돌릴 수 있어요)", "빼기", true))) return; await flush(); changed.add(2); await snapshot(); d.s2.elements = d.s2.elements.filter(e => e.id !== id); d.s3.links = d.s3.links.filter(k => k !== id); for (const o of [d.s4.map, d.s5.items, d.s6.items, d.s9.items]) delete o[id]; d.s7.lessons.forEach(l => (l.els = l.els.filter(k => k !== id))); re(2); },
+  delEl: async id => { const d = D(); if ((d.s5.items[id] || d.s6.items[id]) && !(await ask("평가 요소 빼기", "이 평가 요소로 만든 문항과 채점기준도 함께 사라져요. 뺄까요? (변경 기록에서 되돌릴 수 있어요)", "빼기", true))) return; await flush(); changed.add(2); await snapshot(); d.s2.elements = d.s2.elements.filter(e => e.id !== id); d.s3.links = d.s3.links.filter(k => k !== id); for (const o of [d.s4.map, d.s5.items, d.s6.items, d.s9.items]) delete o[id]; d.s7.lessons.forEach(l => (l.els = l.els.filter(k => k !== id))); X.ui.filled = {}; re(2); },
   setK: a => { const [id, k] = a.split("|"), e = elOf(id); Object.assign(e, { kdot: +k, judged: "교사", reason: "선생님이 정했어요." }); re(2); },
   judge: id => { rule(elOf(id)); re(2); },
   useLv: a => { const [id, w] = a.split("|"), e = elOf(id), v = e[w]; Object.assign(e, { text: v.text, kdot: +v.level, judged: "AI", reason: "AI가 바꾼 문장이에요.", up: null, down: null }); re(2); },
   // 3
-  useQ: i => { const q = X.ui.cand["AI-3"].questions[+i], s = D().s3; s.question = q.text; s.from = "추천"; s.subs = [q.sub_questions?.[0] || "", q.sub_questions?.[1] || ""]; const m = D().s2.elements.filter(e => (q.links || []).some(l => l.includes(e.text) || e.text.includes(l))); s.links = (m.length ? m : D().s2.elements).map(e => e.id); s.check = {}; re(3); },
+  useQ: i => { putQ(X.ui.cand["AI-3"].questions[+i]); re(3); },
   // 4
   method: a => { const [id, w, n] = a.split("|"), m = (D().s4.map[id] ??= {}); m[w] = m[w] === n ? "" : n; if (m.main === m.sub) m.sub = ""; if (!m.mode) m.mode = elOf(id).cat === "가치·태도" ? "none" : "ABC"; re(4); },
   // 5
-  useField: a => { const [id, k] = a.split("|"), c = X.ui.cand["AI-4|" + id], f = X.ref.methods.find(m => m.name === D().s4.map[id].main).fields.find(q => q.key === k), v = c.fields[f.label] ?? c.fields[k]; set(D(), `s5.items.${id}.fields.${k}`, typeof v === "string" ? v : JSON.stringify(v)); delete c.fields[f.label]; delete c.fields[k]; re(5); },
   // 6
   tab6: id => { X.ui.el6 = id; X.ui.grading = null; render(); },
   start6: id => { D().s6.items[id] = { ...mode6(id), checks: [0, 1, 2].map(() => ({ id: L.uid("c"), text: "" })), rule: [], borderline: [], samples: [] }; acts.autoRule(id); },
-  use5: async id => { const c = X.ui.cand["AI-5|" + id]; if (x6(id)?.checks?.length && !(await ask("채점기준 바꾸기", "지금 기준을 AI 초안으로 바꿀까요? 이전 기준은 변경 기록에 남아요.", "바꾸기"))) return; if (x6(id)) { mark(6); await flush(); await snapshot(); } const checks = c.checks.slice(0, 4).map(k => ({ id: L.uid("c"), text: k.text || "" })), m = mode6(id); let rule = (c.rule || []).map(r => ({ level: String(r.level).replace(/점$/, ""), min: +r.min, condition: r.condition || "" })); if (!rule.length || rule.some(r => !Number.isInteger(r.min))) rule = L.defaultRule(m.mode, checks.length, +m.points || 3); D().s6.items[id] = { ...m, checks, rule, borderline: (c.borderline || []).map(b => ({ answer: b.answer || "", judge: String(b.judge || ""), why: b.why || "" })), samples: (c.samples || []).slice(0, 6).map(s => ({ id: L.uid("a"), level: String(s.level || ""), answer: s.answer || "" })) }; delete X.ui.cand["AI-5|" + id]; re(6); },
   add6: a => { const [id, w] = a.split("|"), x = x6(id); x[w].push({ checks: { id: L.uid("c"), text: "" }, rule: { level: "", min: 1, condition: "" }, borderline: { answer: "", judge: "", why: "" }, samples: { id: L.uid("a"), level: "", answer: "" } }[w]); re(6); },
   blank6: id => { x6(id).samples.push({ id: L.uid("a"), level: "", answer: "" }); re(6); },
   del6: a => { const [id, w, i] = a.split("|"); x6(id)[w].splice(+i, 1); re(6); },
@@ -295,11 +328,6 @@ const acts = {
   confirm6: a => { const [id, r] = a.split("|"), x = x6(id); x.confirmed = L.rubricHash(x); x.confirmedRate = +r; mark(6, true); render(); toast("채점기준을 확정했어요."); },
   // 7
   blank7: () => { D().s7.lessons = Array.from({ length: +D().s1.lessons || 1 }, () => newLesson()); starFrom(); re(7); },
-  use7: async () => { const c = X.ui.cand["AI-7"], d = D(); if (d.s7.lessons.length) { if (!(await ask("차시 흐름 바꾸기", "지금 흐름과 평가 장면을 AI 초안으로 바꿀까요? 이전 내용은 변경 기록에 남아요.", "바꾸기"))) return; mark(7); await flush(); await snapshot(); }
-    const els = d.s2.elements, names = X.ref.lessonTypes.map(t => t.name); d.s7.experiences = (c.experiences || []).map(e => ({ what: e.what || "", why: e.why || "", lesson: parseInt(e.lesson) || "" }));
-    d.s7.lessons = c.lessons.map(l => newLesson({ question: l.question || "", activity: l.activity || "", types: (l.types || []).filter(t => names.includes(t)), typeReason: l.type_reason || "", formative: l.formative || "", star: !!l.star, els: els.filter((e, i) => (l.formative || "").includes(e.text) || new RegExp(`평가 요소 ?${i + 1}(?!\\d)`).test(l.formative || "")).map(e => e.id) }));
-    d.s8.scenes = {}; for (const s of c.star_detail || []) { const i = c.lessons.findIndex(l => String(l.no) === String(s.no)); if (i < 0) continue; const o = {}; for (const q of s.steps || []) if ("THINK".includes(q.step)) o[q.step] = { min: parseInt(q.minutes) || 0, teacher: q.teacher || "", student: q.student || "", scene: q.scene || "", support: q.support || "" }; d.s8.scenes[d.s7.lessons[i].id] = { intent: "", steps: o }; }
-    delete X.ui.cand["AI-7"]; re(7); delete d.stale[8]; toast("가져왔어요. 공통 뼈대와 평가 요소 연결을 확인해 주세요."); },
   addExp: () => { D().s7.experiences.push({ what: "", why: "", lesson: "" }); re(7); }, delExp: i => { D().s7.experiences.splice(+i, 1); re(7); },
   addLesson: () => { D().s7.lessons.push(newLesson()); re(7); },
   star: i => { const l = D().s7.lessons[+i]; l.star = !l.star; X.ui.starNo = undefined; re(7); },
@@ -310,7 +338,6 @@ const acts = {
   ltype: a => { const [i, t] = a.split("|"), l = D().s7.lessons[+i], k = l.types.indexOf(t); if (k >= 0) l.types.splice(k, 1); else if (l.types.length >= 2) return toast("수업 유형은 한 차시에 2개까지 골라요."); else l.types.push(t); l.typeReason = ""; re(7); },
   lel: a => { const [i, id] = a.split("|"), l = D().s7.lessons[+i], k = l.els.indexOf(id); k >= 0 ? l.els.splice(k, 1) : l.els.push(id); re(7); },
   // 9
-  use8: a => { const [id, k] = a.split("|"), c = X.ui.cand["AI-8|" + id]; set(D(), `s9.items.${id}.${k}`, { ...c[k] }); delete c[k]; re(9); },
   bankAdd: async a => { const [id, k] = a.split("|"), r = D().s9.items[id][k]; await X.S.addBank({ grade: X.P.grade, subject: D().s1.subjects.join(", "), type: L.BRANCH.find(b => b[0] === k)[1], unit: D().s1.unit, say: r.say, question: r.question || "", next: r.next || "" }); X.ui.bank = null; toast("학년 문장 은행에 저장했어요."); },
   bankOpen: async a => { const [id, k] = a.split("|"), t = L.BRANCH.find(b => b[0] === k)[1]; X.ui.bank = await X.S.listBank(X.P.grade); const l = X.ui.bank.filter(b => b.type === t); modal(`${X.P.grade}학년 문장 은행 – ${t}`, l.length ? l.map(b => `<div class="pick"><div><p>${esc(b.say)}</p><small>${esc(b.question)} / ${esc(b.next)}</small><small>${esc(b.subject)} ${esc(b.unit || "")} · ${esc(b.byName)}</small></div><div class="row">${btn("bankUse", "쓰기", `${a}|${b.id}`, "main small")}${b.by === X.me.uid || X.me.role === "admin" ? btn("bankDel", "지우기", `${a}|${b.id}`, "small") : ""}</div></div>`).join("") : note("아직 저장한 문장이 없어요.")); },
   bankUse: a => { const [id, k, b] = a.split("|"), s = X.ui.bank.find(q => q.id === b), o = get(D(), `s9.items.${id}.${k}`) || {}; set(D(), `s9.items.${id}.${k}`, { ...o, say: s.say, question: s.question, next: s.next }); closeModal(); re(9); },
@@ -325,20 +352,24 @@ const acts = {
   cmAdd: async () => { const t = $("#cmt").value.trim(); if (!t) return toast("의견을 적어 주세요.", true); await X.S.addComment(X.P.id, { step: X.ui.step, text: t }); X.ui.comments = await X.S.listComments(X.P.id); render(); },
   cmDone: async id => { const c = X.ui.comments.find(q => q.id === id); await X.S.doneComment(X.P.id, id, !c.done); c.done = !c.done; render(); },
   versions: async () => { await flush(); await snapshot(); X.ui.vers = await X.S.listVersions(X.P.id); modal("변경 기록", X.ui.vers.length ? X.ui.vers.map(v => `<div class="pick"><div><p>${esc(v.what)}</p><small>${esc(v.byName)} · ${when(v.at)}</small></div>${X.ro ? "" : btn("restore", "이때로 되돌리기", v.id, "small")}</div>`).join("") : note("아직 기록이 없어요. 단계를 옮길 때마다 자동으로 남아요.")); },
-  restore: async id => { const v = X.ui.vers.find(q => q.id === id); if (!(await ask("되돌리기", `${when(v.at)} 내용으로 되돌릴까요? 지금 내용도 변경 기록에 남아서 다시 돌아올 수 있어요.`, "되돌리기"))) return; await X.S.addVersion(X.P.id, { what: "되돌리기 전 내용", data: X.P.data }); X.P.data = { ...L.emptyData(), ...v.data }; X.ui.cand = {}; mark(0); await flush(); render(true); toast("되돌렸어요."); },
+  restore: async id => { const v = X.ui.vers.find(q => q.id === id); if (!(await ask("되돌리기", `${when(v.at)} 내용으로 되돌릴까요? 지금 내용도 변경 기록에 남아서 다시 돌아올 수 있어요.`, "되돌리기"))) return; await X.S.addVersion(X.P.id, { what: "되돌리기 전 내용", data: X.P.data }); X.P.data = { ...L.emptyData(), ...v.data }; X.ui.cand = {}; X.ui.filled = {}; mark(0); await flush(); render(true); toast("되돌렸어요."); },
   // AI
+  undoAI: async key => { const f = X.ui.filled[key], P = X.P; if (!f?.prev) return; const step = +f.prev[0][0][1]; await keep(step); if (X.P !== P) return; for (const [p, v] of f.prev) set(D(), p, JSON.parse(v) || {}); delete X.ui.filled[key]; delete X.ui.cand[key]; re(step); toast("AI가 채우기 전 내용으로 되돌렸어요."); },
   ai: k => runAI(k), aiManual: k => manual(k),
   copyPrompt: async () => { const t = $("#mp"); try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand("copy"); } toast("복사했어요. AI에 붙여 넣으세요."); },
-  manualUse: async key => { const [id, ctx] = key.split("|"); try { const r = parseAnswer(id, $("#ma").value); closeModal(); await TAKE[id](ctx, r); render(); toast("답을 가져왔어요."); } catch { const e = $("#merr"); e.hidden = false; e.textContent = "답의 형식을 읽지 못했어요. AI의 답을 처음부터 끝까지({ 부터 } 까지) 복사했는지 확인해 주세요."; } },
+  manualUse: async key => { const [id, ctx] = key.split("|"); let r; try { r = parseAnswer(id, $("#ma").value); } catch { const e = $("#merr"); e.hidden = false; e.textContent = "답의 형식을 읽지 못했어요. AI의 답을 처음부터 끝까지({ 부터 } 까지) 복사했는지 확인해 주세요."; return; } closeModal(); await TAKE[id](ctx, r); render(); },
   ...adminActs
 };
 const mode6 = id => { const m = D().s4.map[id] || {}; return { mode: m.mode || "ABC", points: +m.points || 3 }; };
 function rule(e) { if (e.cat === "가치·태도") return; const j = L.judge(e.text, D().s1.subjects, X.ref.kdotVerbs); Object.assign(e, { kdot: j.level || null, reason: j.reason, judged: "규칙", up: null, down: null }); return j; }
-function addEl(cat, text, source = "") {
-  const cs = D().s1.codes, e = { id: L.uid("e"), cat, text, source, kdot: null, reason: "", judged: "", goal: "", code: cs.length === 1 ? cs[0].code : cs.find(c => source && (source.includes(c.code) || c.text.includes(source)))?.code || "" };
-  D().s2.elements.push(e); const j = text && rule(e); re(2);
+const codeFor = source => { const cs = D().s1.codes; return cs.length === 1 ? cs[0].code : cs.find(c => source && (source.includes(c.code) || c.text.includes(source)))?.code || ""; };
+function putQ(q) { const s = D().s3, m = D().s2.elements.filter(e => (q.links || []).some(l => l.includes(e.text) || e.text.includes(l))); Object.assign(s, { question: q.text, from: "추천", subs: [q.sub_questions?.[0] || "", q.sub_questions?.[1] || ""], links: (m.length ? m : D().s2.elements).map(e => e.id), check: {} }); }
+function addEl(cat, text, source = "", quiet) {
+  const e = { id: L.uid("e"), cat, text, source, kdot: null, reason: "", judged: "", goal: "", code: codeFor(source) };
+  D().s2.elements.push(e); const j = text && rule(e); quiet ? mark(2) : re(2);
   if (j?.unsure && setting().aiOn) runAI("AI-2|" + e.id); // 사전에 없거나 두 수준에 걸치면 AI가 거듭니다
   if (!text) { const t = $$(".el textarea.big"); t[t.length - 1]?.focus(); }
+  return e.id;
 }
 function move(i, j) { const l = D().s7.lessons; if (j < 0 || j >= l.length || i === j) return; l.splice(j, 0, l.splice(i, 1)[0]); re(7); }
 function starFrom() { const n = (X.ui.starNo || "").match(/\d+/g)?.map(Number) || []; if (!n.length) return; const [a, b = a] = n; D().s7.lessons.forEach((l, i) => (l.star = i + 1 >= a && i + 1 <= b)); }

@@ -152,6 +152,18 @@ export function recommendMethods(el, ref) {
   }).filter(m => m.v.length && m.score > 0).sort((a, b) => b.score - a.score).slice(0, 2);
 }
 
+// 추천받은 평가 요소에서 먼저 담을 것: 아직 없는 성취기준 → 아직 없는 범주 → 과정·기능 순서로 고릅니다
+export function firstPicks(list, codeOf, max) {
+  const left = list.map((c, i) => ({ c, i, code: codeOf(c) })), out = [], rank = ["과정·기능", "지식·이해", "가치·태도"];
+  while (out.length < max && left.length) {
+    const score = x => (x.code && !out.some(o => o.code === x.code) ? 20 : 0) + (out.some(o => o.c.category === x.c.category) ? 0 : 10) - rank.indexOf(x.c.category);
+    left.sort((a, b) => score(b) - score(a) || a.i - b.i); out.push(left.shift());
+  }
+  return out.sort((a, b) => a.i - b.i).map(x => x.c);
+}
+// 사람이나 AI가 쓴 글이 들어 있는지 (id나 빈 칸은 세지 않음)
+export function hasText(v, k = "") { return typeof v === "string" ? !!v.trim() && !["id", "mode", "level", "condition"].includes(k) : v && typeof v === "object" ? Object.entries(v).some(([q, x]) => hasText(x, Array.isArray(v) ? k : q)) : false; }
+
 /* ---- 앞 단계를 고치면 뒤 단계에 '다시 검토' 표시 ---- */
 const AFTER = { 1: [2, 3], 2: [3, 4, 5, 6, 7, 9], 3: [5, 7], 4: [5, 6, 7], 5: [6, 7, 9], 6: [9], 7: [8] };
 export function filled(d, n) {

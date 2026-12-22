@@ -8,8 +8,8 @@ const opt = (a, f) => a.map(f).join("");
 const elName = (e, i) => `<span class="no">${i + 1}</span>${esc(e.text)}`;
 const empty = (t, act, arg, label) => `<div class="empty"><p>${t}</p>${act ? btn(act, label, arg, "main") : ""}</div>`;
 export const aiBox = (X, id, ctx, label) => {
-  const key = id + "|" + (ctx || ""), busy = X.ui.busy[key], err = X.ui.err[key];
-  return `<div class="ai"><button type="button" class="btn ai-btn" data-act="ai" data-arg="${key}" ${busy ? "disabled" : ""}>${busy ? "AI가 생각하고 있어요…" : label}</button><button type="button" class="link" data-act="aiManual" data-arg="${key}">다른 AI에 물어보기</button>${err ? note(esc(err), "bad") : ""}</div>`;
+  const key = id + "|" + (ctx || ""), busy = X.ui.busy[key], err = X.ui.err[key], done = !busy && X.ui.filled[key];
+  return `<div class="ai"><button type="button" class="btn ai-btn" data-act="ai" data-arg="${key}" ${busy ? "disabled" : ""}>${busy ? "AI가 생각하고 있어요…" : label}</button><button type="button" class="link" data-act="aiManual" data-arg="${key}">다른 AI에 물어보기</button>${err ? note(esc(err), "bad") : ""}${done ? note(`AI 초안으로 채웠어요. 칸을 눌러 바로 고쳐 쓰세요. ${done.prev ? btn("undoAI", "채우기 전으로 되돌리기", key, "small") : ""}`, "good") : ""}</div>`;
 };
 const needEls = d => (d.s2.elements.length ? "" : empty("먼저 2단계에서 평가 요소를 골라 주세요.", "go", 2, "2단계로 가기"));
 const scored = d => d.s2.elements.filter(e => d.s4.map[e.id]?.mode !== "none");
@@ -46,7 +46,7 @@ export const pages = {
     if (!d.s1.codes.length) return empty("먼저 1단계에서 성취기준을 골라 주세요.", "go", 1, "1단계로 가기");
     const codes = d.s1.codes.map(c => c.code);
     return `${aiBox(X, "AI-1", "", "평가 요소 추천 받기")}
-    ${cand.length ? `<section class="card cand"><h3>추천 평가 요소 <small>필요한 것만 골라 담으세요</small></h3>${L.CATS.map(cat => { const c = cand.filter(x => x.category === cat); return c.length ? `<h4>${cat}</h4>${opt(c, x => `<div class="pick"><div><p>${esc(x.text)} ${cat === "가치·태도" ? "" : kbadge(L.judge(x.text, d.s1.subjects, ref.kdotVerbs).level)}</p><small>근거: ${esc(x.source || "-")}</small></div>${x.used ? `<span class="done">담았어요</span>` : btn("pickEl", "담기", String(cand.indexOf(x)), "main small")}</div>`)}` : ""; }).join("")}</section>` : ""}
+    ${cand.length ? `<section class="card cand"><h3>추천 평가 요소 <small>보통 2~3개면 충분해요. 다른 것이 더 맞으면 담거나 바꾸세요</small></h3>${L.CATS.map(cat => { const c = cand.filter(x => x.category === cat); return c.length ? `<h4>${cat}</h4>${opt(c, x => `<div class="pick"><div><p>${esc(x.text)} ${cat === "가치·태도" ? "" : kbadge(L.judge(x.text, d.s1.subjects, ref.kdotVerbs).level)}</p><small>근거: ${esc(x.source || "-")}</small></div>${els.some(e => e.id === x.eid) ? `<span class="done">담았어요</span>` : btn("pickEl", "담기", String(cand.indexOf(x)), "main small")}</div>`)}` : ""; }).join("")}</section>` : ""}
     <section class="card"><h3>우리가 평가할 것 <span class="cnt">${els.length}</span></h3>
       ${L.kdotNotes(P, ref).map(t => note(t, "warn")).join("")}
       ${els.length ? opt(els, (e, i) => elCard(X, e, i, codes)) : note("추천을 받거나 아래에서 직접 추가하세요. 보통 2~3개면 충분해요.")}
@@ -62,7 +62,7 @@ export const pages = {
       ${field("단원 중간에 쓸 작은 질문", "", input("s3.subs.0", s.subs[0], { ph: "작은 질문 1" }) + input("s3.subs.1", s.subs[1], { ph: "작은 질문 2" }))}</section>
     ${aiBox(X, "AI-3", "", s.question.trim() ? "내 질문 점검하고 다른 후보도 보기" : "핵심 질문 추천 받기")}
     ${c?.teacher_check?.length && ui.checkedQ === s.question ? `<section class="card cand"><h3>내 질문 점검</h3>${opt(c.teacher_check, t => `<p class="line ${t.ok ? "ok" : "no"}"><b>${esc(t.criterion)}</b> ${t.ok ? "좋아요" : "고쳐 보세요"} ${t.tip ? "– " + esc(t.tip) : ""}</p>`)}</section>` : ""}
-    ${c ? `<section class="card cand"><h3>핵심 질문 후보</h3>${opt(c.questions, (q, i) => `<div class="pick"><div><p class="bigq">${esc(q.text)}</p><small>${esc(q.why || "")}</small><small>이어지는 평가 요소: ${esc((q.links || []).join(", "))}</small><small>작은 질문: ${esc((q.sub_questions || []).join(" / "))}</small></div>${btn("useQ", "이 질문 쓰기", String(i), "main small")}</div>`)}</section>` : ""}
+    ${c ? `<section class="card cand"><h3>다른 핵심 질문 후보</h3>${opt(c.questions, (q, i) => `<div class="pick"><div><p class="bigq">${esc(q.text)}</p><small>${esc(q.why || "")}</small><small>이어지는 평가 요소: ${esc((q.links || []).join(", "))}</small><small>작은 질문: ${esc((q.sub_questions || []).join(" / "))}</small></div>${q.text === s.question ? `<span class="done">쓰고 있어요</span>` : btn("useQ", s.question.trim() ? "이 질문으로 바꾸기" : "이 질문 쓰기", String(i), "main small")}</div>`)}</section>` : ""}
     <section class="card"><h3>좋은 핵심 질문인지 살펴보기</h3>${opt(ref.questionCriteria || [], (q, i) => check(`s3.check.${i}`, s.check[i], `<b>${esc(q.name)}</b> ${esc(q.tip)}`))}</section>`;
   },
 
@@ -92,8 +92,8 @@ export const pages = {
     return opt(list, (e, i) => { const m = d.s4.map[e.id], M = ref.methods.find(x => x.name === m.main), it = d.s5.items[e.id] || {}, b = `s5.items.${e.id}`, c = ui.cand["AI-4|" + e.id];
       const text = Object.values(it.fields || {}).join(" "), j = L.judge(text, d.s1.subjects, ref.kdotVerbs);
       return `<section class="card"><h3>${elName(e, d.s2.elements.indexOf(e))} ${kbadge(e.kdot)} <span class="tag">${esc(m.main)}</span></h3>
-      ${aiBox(X, "AI-4", e.id, "문항 초안 만들기")}
-      ${opt(M.fields, f => { const sug = c?.fields?.[f.label] ?? c?.fields?.[f.key]; return field(f.label + (f.required ? "" : " (선택)"), esc(f.help), area(`${b}.fields.${f.key}`, it.fields?.[f.key] || "", { rows: 2, label: f.label }) + (sug ? `<div class="sug"><p>${esc(typeof sug === "string" ? sug : JSON.stringify(sug))}</p>${btn("useField", "받아들이기", `${e.id}|${f.key}`, "main small")}</div>` : "")); })}
+      ${aiBox(X, "AI-4", e.id, text.trim() ? "문항 초안 새로 받기" : "문항 초안 만들기")}
+      ${opt(M.fields, f => field(f.label + (f.required ? "" : " (선택)"), esc(f.help), area(`${b}.fields.${f.key}`, it.fields?.[f.key] || "", { rows: 2, label: f.label })))}
       ${c?.kdot_match ? note("AI가 본 사고 수준: " + esc(c.kdot_match), /^맞음/.test(c.kdot_match) ? "" : "warn") : ""}
       ${text.trim() && j.level && e.kdot && j.level < e.kdot ? note(`문항의 동사는 K-DOT ${j.level}로 보여요. 평가 요소(K-DOT ${e.kdot})만큼 생각하게 하는지 살펴보세요.`, "warn") : ""}
       ${M.write ? note("생각 쓰기를 함께 두세요: " + esc(M.write)) : ""}
@@ -108,11 +108,9 @@ export const pages = {
     const cur = list.find(e => e.id === ui.el6) || list[0], x = d.s6.items[cur.id], b = `s6.items.${cur.id}`, c = ui.cand["AI-5|" + cur.id], m = d.s4.map[cur.id] || {};
     const mode = m.mode || "ABC", V = t => vagueView(t, ref.vague);
     let h = `<div class="tabs" role="tablist">${opt(list, e => { const y = d.s6.items[e.id], ok = y?.confirmed && y.confirmed === L.rubricHash(y); return `<button type="button" role="tab" aria-selected="${e === cur}" class="${e === cur ? "on" : ""}" data-act="tab6" data-arg="${e.id}">평가 요소 ${d.s2.elements.indexOf(e) + 1}${ok ? " · 확정" : ""}</button>`; })}</div>
-    <section class="card"><h3>${elName(cur, d.s2.elements.indexOf(cur))}</h3><p class="sub">${esc(L.MODES[mode] || mode)}${mode === "score" ? ` · ${m.points || "?"}점` : ""} ${btn("go", "채점 방식 바꾸기", 4, "small")}</p>${aiBox(X, "AI-5", cur.id, x?.checks?.length ? "내 기준 점검하고 새 초안 보기" : "채점기준 초안 만들기")}
+    <section class="card"><h3>${elName(cur, d.s2.elements.indexOf(cur))}</h3><p class="sub">${esc(L.MODES[mode] || mode)}${mode === "score" ? ` · ${m.points || "?"}점` : ""} ${btn("go", "채점 방식 바꾸기", 4, "small")}</p>${aiBox(X, "AI-5", cur.id, x?.checks?.length ? "내 기준 점검하고 새 초안으로 바꾸기" : "채점기준 초안 만들기")}
     ${!x?.checks?.length ? btn("start6", "직접 만들기", cur.id) : ""}</section>`;
-    if (c) h += `<section class="card cand"><h3>AI 초안</h3><ul>${opt(c.checks, k => `<li>${V(k.text)}</li>`)}</ul><table><tr><th>판정</th><th>기준</th></tr>${opt(c.rule || [], r => `<tr><td>${esc(r.level)}</td><td>${esc(r.condition)}</td></tr>`)}</table>
-      ${c.vague?.length ? `<h4>내 기준에서 찾은 애매한 말</h4>${opt(c.vague, v => `<p class="line">‘${esc(v.phrase)}’ → ${esc(v.suggest)}</p>`)}` : ""}
-      <small>경계 예시 ${(c.borderline || []).length}개, 예시 답안 ${(c.samples || []).length}개도 함께 들어와요.</small><div class="row">${btn("use5", x?.checks?.length ? "지금 기준을 이 초안으로 바꾸기" : "이 초안으로 시작하기", cur.id, "main")}</div></section>`;
+    if (c?.vague?.length) h += `<section class="card cand"><h3>바꾸기 전 기준에서 찾은 애매한 말</h3>${opt(c.vague, v => `<p class="line">‘${esc(v.phrase)}’ → ${esc(v.suggest)}</p>`)}</section>`;
     if (!x?.checks?.length) return h;
     const probs = L.rubricProblems(x), hash = L.rubricHash(x), okd = x.confirmed === hash;
     h += `<section class="card"><h3>체크 항목 <small>답안에서 ‘있다/없다’로 볼 수 있게</small></h3>
@@ -133,9 +131,8 @@ export const pages = {
   /* 7. 학습 경험 */
   7(X) {
     const { P, ref, ui } = X, d = P.data, s = d.s7, n = needEls(d); if (n) return n;
-    const ls = L.numberLessons(s.lessons), c = ui.cand["AI-7"];
-    return `<section class="card"><p>평가 과제를 해내려면 학생이 무엇을 미리 해 봐야 하는지 찾고, 평가 차시에서 거꾸로 흐름을 짜요.</p>${field("평가 차시", "미리 정했으면 적어 주세요", `<input id="starNo" value="${esc(ui.starNo ?? ls.filter(l => l.star).map(l => l.label).join(", "))}" data-act-input="starNo" placeholder="예) 8~9" aria-label="평가 차시">`)}${aiBox(X, "AI-7", "", "학습 경험 분석하고 차시 흐름 받기")}${!s.lessons.length ? btn("blank7", `빈 ${d.s1.lessons}차시로 직접 짜기`) : ""}</section>
-    ${c ? `<section class="card cand"><h3>AI 초안</h3><h4>미리 필요한 경험</h4><ul>${opt(c.experiences || [], e => `<li><b>${esc(e.lesson)}차시</b> ${esc(e.what)} – ${esc(e.why)}</li>`)}</ul><h4>차시 흐름</h4><table><tr><th>차시</th><th>탐구 질문</th><th>활동</th></tr>${opt(c.lessons, l => `<tr><td>${esc(l.no)}${l.star ? " ★" : ""}</td><td>${esc(l.question)}</td><td>[${esc((l.types || []).join(", "))}] ${esc(l.activity)}</td></tr>`)}</table><div class="row">${btn("use7", s.lessons.length ? "지금 흐름을 이 초안으로 바꾸기" : "이 초안으로 시작하기", "", "main")}</div></section>` : ""}
+    const ls = L.numberLessons(s.lessons);
+    return `<section class="card"><p>평가 과제를 해내려면 학생이 무엇을 미리 해 봐야 하는지 찾고, 평가 차시에서 거꾸로 흐름을 짜요.</p>${field("평가 차시", "미리 정했으면 적어 주세요", `<input id="starNo" value="${esc(ui.starNo ?? ls.filter(l => l.star).map(l => l.label).join(", "))}" data-act-input="starNo" placeholder="예) 8~9" aria-label="평가 차시">`)}${aiBox(X, "AI-7", "", s.lessons.length ? "차시 흐름 새로 받기" : "학습 경험 분석하고 차시 흐름 받기")}${!s.lessons.length ? btn("blank7", `빈 ${d.s1.lessons}차시로 직접 짜기`) : ""}</section>
     <section class="card"><h3>평가에 필요한 학습 경험</h3>${s.experiences.length ? `<table class="edit exp"><tr><th>미리 해 볼 경험</th><th>필요한 까닭</th><th>넣을 차시</th><th></th></tr>${opt(s.experiences, (e, i) => `<tr><td>${area(`s7.experiences.${i}.what`, e.what, { rows: 1, label: "경험" })}</td><td>${area(`s7.experiences.${i}.why`, e.why, { rows: 1, label: "까닭" })}</td><td>${input(`s7.experiences.${i}.lesson`, e.lesson, { type: "number", min: 1, label: "차시" })}</td><td>${btn("delExp", "지우기", String(i), "small")}</td></tr>`)}</table>` : note("‘이 평가를 잘하려면 무엇을 먼저 해 봐야 할까?’를 적어 보세요.")}${btn("addExp", "+ 경험")}</section>
     ${ls.length ? `<section class="card"><h3>차시 흐름</h3><p class="sub">줄 왼쪽을 끌어 옮기거나 위·아래 단추를 쓰세요. ★는 평가 차시예요.</p><div id="lessons">${opt(ls, (l, i) => lesson(X, l, i, ls.length))}</div>${btn("addLesson", "+ 차시")}</section>` : ""}`;
   },
@@ -156,11 +153,11 @@ export const pages = {
   9(X) {
     const { P, ui, ref } = X, d = P.data, n = needEls(d); if (n) return n;
     const ls = L.numberLessons(d.s7.lessons), list = scored(d);
-    return opt(list, e => { const it = d.s9.items[e.id] || {}, c = ui.cand["AI-8|" + e.id], b = `s9.items.${e.id}`, at = ls.filter(l => (l.els || []).includes(e.id)).map(l => l.label + "차시").join(", ");
+    return opt(list, e => { const it = d.s9.items[e.id] || {}, b = `s9.items.${e.id}`, at = ls.filter(l => (l.els || []).includes(e.id)).map(l => l.label + "차시").join(", ");
       return `<section class="card"><h3>${elName(e, d.s2.elements.indexOf(e))}</h3>${field("평가 장면", at ? `이 평가 요소를 확인하는 차시: ${at}` : "", area(b + ".scene", it.scene || "", { rows: 1, ph: "예) 관측 자료를 비교해 공통점을 활동지에 쓰는 장면" }))}
-      ${aiBox(X, "AI-8", e.id, "예상 반응과 피드백 받기")}
-      ${L.BRANCH.map(([k, t]) => { const r = it[k] || {}, p = `${b}.${k}`, g = c?.[k], bad = fbWarn(r);
-        return `<div class="branch ${k}"><h4>${t}</h4>${g ? `<div class="sug"><p><b>예상 반응</b> ${esc(g.example)}${g.misconception ? `<br><b>오개념</b> ${esc(g.misconception)}` : ""}<br><b>교사 말</b> ${esc(g.say)}<br><b>도움 질문</b> ${esc(g.question)}<br><b>다음 행동</b> ${esc(g.next)}</p>${btn("use8", "가져오기", `${e.id}|${k}`, "main small")}</div>` : ""}
+      ${aiBox(X, "AI-8", e.id, L.BRANCH.some(([k]) => it[k]?.say) ? "예상 반응과 피드백 새로 받기" : "예상 반응과 피드백 받기")}
+      ${L.BRANCH.map(([k, t]) => { const r = it[k] || {}, p = `${b}.${k}`, bad = fbWarn(r);
+        return `<div class="branch ${k}"><h4>${t}</h4>
         ${field("예상 반응", "", area(p + ".example", r.example || "", { rows: 1, label: t + " 예상 반응" }))}${k === "mis" ? field("어떤 오개념인가요?", "", area(p + ".misconception", r.misconception || "", { rows: 1, label: "오개념" })) : ""}
         <div class="grid3">${field("교사가 할 말", "", area(p + ".say", r.say || "", { label: "교사 말" }))}${field("도움 질문", "", area(p + ".question", r.question || "", { label: "도움 질문" }))}${field("학생의 다음 행동", "", area(p + ".next", r.next || "", { label: "다음 행동" }))}</div>
         ${bad ? note(bad, "warn") : ""}<div class="row">${r.say ? btn("bankAdd", "문장 은행에 저장", `${e.id}|${k}`, "small") : ""}${btn("bankOpen", "문장 은행에서 찾기", `${e.id}|${k}`, "small")}</div></div>`; }).join("")}</section>`; });
