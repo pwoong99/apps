@@ -47,5 +47,6 @@ const blocked = async (n, auth, data) => { const k = sent.length; let e; try { a
   const rm = await kr(root(), { action: 'remove' }); ok('키 지우기', rm.set === false && !live().length); await blocked('키가 없으면 AI 안 됨', user('head'), D);
   for (let i = 0; i < 12; i++) await kr(root(), { action: 'set', key: N1 }); ok('하루 시도 횟수 제한', (await kr(root(), { action: 'set', key: N1 })).code === 'resource-exhausted');
   ok('서비스 계정은 전체 주소', [qthinkAI, qthinkKey].every(f => /^qthink-ai@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(f.__endpoint.serviceAccountEmail)));
+  ok('예전 키 연결을 비움', [qthinkAI, qthinkKey].every(f => Array.isArray(f.__endpoint.secretEnvironmentVariables) && !f.__endpoint.secretEnvironmentVariables.length));
   console.log(bad ? `실패 ${bad}개` : '모두 통과'); process.exit(bad ? 1 : 0);
 })();

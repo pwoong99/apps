@@ -25,5 +25,16 @@ echo "4/4 올리기"
 ONLY=functions:qthink
 read -rp "보안 규칙(firestore.rules)도 함께 게시할까요? 콘솔에서 따로 고친 규칙은 덮어써져요. (y/N) " R
 [[ "$R" == y ]] && ONLY="$ONLY,firestore:rules"
-$FB deploy --only "$ONLY" --project "$P"
-echo "끝났어요. 앱의 [관리자 → AI 연결]에서 Gemini 키를 등록해 주세요."
+code() { curl -s -m 60 -o /dev/null -w '%{http_code}' "https://asia-northeast3-$P.cloudfunctions.net/$1" || true; } # 켜져 있으면 빈 요청에 400으로 답함
+alive() { local c=; for i in 1 2 3 4; do c=$(code "$1"); [[ "$c" == 400 ]] && return 0; sleep 8; done; echo "$1 서버의 답: $c"; return 1; }
+bound() { [[ -n "$(gcloud functions describe qthinkAI --gen2 --region asia-northeast3 --project "$P" --format='value(serviceConfig.secretEnvironmentVariables)' 2>/dev/null)" ]]; }
+R=0; $FB deploy --only "$ONLY" --project "$P" || R=$?
+if bound; then # 예전 키 연결이 남아 있으면 AI 서버만 지우고 새로 만듭니다 (저장된 자료와 키는 그대로)
+  echo "예전 키 연결이 남아 있어 AI 서버를 새로 만들어요."
+  $FB functions:delete qthinkAI --region asia-northeast3 --project "$P" --force
+  R=0; $FB deploy --only functions:qthink --project "$P" || R=$?
+fi
+[[ "$R" == 0 ]] || { echo "올리지 못했어요. 위의 빨간 Error 부분을 캡처해 주세요."; exit 1; }
+echo "서버가 켜졌는지 확인하고 있어요"
+alive qthinkAI && alive qthinkKey || { echo "올렸지만 서버가 켜지지 않았어요. 이 화면을 캡처해 주세요."; exit 1; }
+echo "끝났어요. 서버 두 개가 모두 켜졌어요. 키를 등록한 적이 있으면 앱에서 [연결 확인하고 켜기]를, 처음이면 [관리자 → AI 연결]에서 키 등록을 해 주세요."

@@ -120,7 +120,8 @@ async function gemini(prompt, key) {
   no('unavailable', msg);
 }
 
-exports.qthinkAI = onCall({ region: 'asia-northeast3', serviceAccount: C.account, cors: C.origins, maxInstances: 3, concurrency: 20, memory: '256MiB', timeoutSeconds: 180 }, async req => {
+// secrets: [] 를 지우지 마세요. 적지 않으면 배포 도구가 예전 키 연결(v1.1)을 남겨 두어, 그 키가 폐기된 뒤 서버가 켜지지 않습니다.
+exports.qthinkAI = onCall({ region: 'asia-northeast3', serviceAccount: C.account, secrets: [], cors: C.origins, maxInstances: 3, concurrency: 20, memory: '256MiB', timeoutSeconds: 180 }, async req => {
   if (C.requireAppCheck && !req.app) no('failed-precondition', '앱 화면에서만 쓸 수 있어요. 새로 고침한 뒤 다시 해 주세요.');
   const user = await checkUser(req.auth), q = readInput(req.data);
   if (q.id === 'TEST' && user.role !== 'admin') no('permission-denied', '관리자만 쓸 수 있어요.');
@@ -133,7 +134,7 @@ exports.qthinkAI = onCall({ region: 'asia-northeast3', serviceAccount: C.account
 });
 
 /* 키 등록·삭제·상태 (첫 관리자만). 키는 받아서 보관함에 넣기만 하고, 답·기록·DB에 남기지 않습니다. */
-exports.qthinkKey = onCall({ region: 'asia-northeast3', serviceAccount: C.account, cors: C.origins, maxInstances: 1, memory: '256MiB', timeoutSeconds: 120 }, async req => {
+exports.qthinkKey = onCall({ region: 'asia-northeast3', serviceAccount: C.account, secrets: [], cors: C.origins, maxInstances: 1, memory: '256MiB', timeoutSeconds: 120 }, async req => {
   if (C.requireAppCheck && !req.app) no('failed-precondition', '앱 화면에서만 쓸 수 있어요. 새로 고침한 뒤 다시 해 주세요.');
   const user = await checkUser(req.auth), t = req.auth.token, { action, key } = req.data || {};
   if (user.role !== 'admin' || !C.keyAdmins.includes(String(t.email).toLowerCase())) no('permission-denied', '첫 관리자만 키를 다룰 수 있어요.');
