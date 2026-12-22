@@ -1,6 +1,6 @@
 // 수업-평가 설계 도움앱 설정 — Firebase는 방명록과 같은 프로젝트(guestbook-f9d21)를 함께 씁니다.
 // 이 앱은 이름이 qthink_ 로 시작하는 컬렉션만 사용합니다. (값이 공개되어도 데이터는 보안 규칙이 지킵니다)
-export const VERSION = "v1.22";
+export const VERSION = "v1.23";
 export const MAKER = "푸르이든";
 export const firebaseConfig = {
   apiKey: "AIzaSyBv05KWLt2Jay-xJ8N1f3kbQbwn16hmpzQ",

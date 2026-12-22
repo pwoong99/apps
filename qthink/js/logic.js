@@ -174,8 +174,8 @@ export function touch(d, n) { delete d.stale[n]; for (const k of AFTER[n] || [])
 /* ---- 10단계 자동 점검 ---- */
 export function autoCheck(plan, ref) {
   const d = plan.data, els = d.s2.elements, L = numberLessons(d.s7.lessons), out = [];
-  const add = (name, bad, step, okText) => out.push({ name, ok: !bad.length, why: bad.length ? bad.join(" / ") : okText, step });
-  const nm = e => `‘${e.text.length > 20 ? e.text.slice(0, 20) + "…" : e.text}’`;
+  const add = (name, bad, step, okText) => out.push({ name, ok: !bad.length, list: bad, why: okText, step });
+  const nm = e => `평가 요소 ${els.indexOf(e) + 1} ‘${e.text.length > 40 ? e.text.slice(0, 40) + "…" : e.text}’`;
   const scored = els.filter(e => d.s4.map[e.id]?.mode !== "none");
   const noCode = d.s1.codes.filter(c => !els.some(e => e.code === c.code));
   add("성취기준 – 평가 요소 연결", !d.s1.codes.length ? ["성취기준을 고르지 않았어요"] : [...noCode.map(c => `${c.code}에 이어진 평가 요소가 없어요`), ...els.filter(e => !e.code).map(e => `${nm(e)}의 성취기준을 정해 주세요`)], 2, "모든 성취기준에 평가 요소가 있어요");
@@ -187,7 +187,8 @@ export function autoCheck(plan, ref) {
   const star = L.findIndex(l => l.star), exp = d.s7.experiences;
   add("평가 앞 학습 경험", star < 0 ? ["평가 차시(★)를 정해 주세요"] : !exp.length ? ["평가에 필요한 학습 경험을 적어 주세요"] : exp.filter(x => !+x.lesson || +x.lesson > L.findLast(l => l.star).to).map(x => `‘${(x.what || "").slice(0, 18)}’을 평가 차시보다 앞에 넣어 주세요`), 7, "평가 전에 필요한 경험이 들어 있어요");
   add("평가 뒤 고쳐 쓰기 차시", star < 0 ? ["평가 차시(★)를 정해 주세요"] : L[L.length - 1].star ? ["평가 다음에 피드백을 받아 고쳐 보는 차시를 넣어 주세요"] : [], 7, "평가 뒤에 다시 해 보는 차시가 있어요");
-  add("모든 차시 공통 뼈대", !L.length ? ["차시 흐름이 없어요"] : L.filter(l => !(l.frame?.a && l.frame?.b && l.frame?.c)).map(l => `${l.label}차시`), 7, "모든 차시에 공통 뼈대 3가지가 있어요");
+  const noFrame = L.filter(l => !(l.frame?.a && l.frame?.b && l.frame?.c));
+  add("모든 차시 공통 뼈대", !L.length ? ["차시 흐름이 없어요"] : noFrame.length ? [`${noFrame.length === L.length ? "모든" : noFrame.map(l => l.label).join(", ")} 차시에서 공통 뼈대 3가지를 확인하고 체크해 주세요`] : [], 7, "모든 차시에 공통 뼈대 3가지가 있어요");
   add("차시 수", !L.length ? ["차시 흐름이 없어요"] : L[L.length - 1].to !== +d.s1.lessons ? [`계획은 ${d.s1.lessons}차시인데 흐름은 ${L[L.length - 1].to}차시예요`] : [], 7, `${d.s1.lessons}차시가 맞아요`);
   const os = openScenes(d.s7.lessons);
   add("평가 차시 T-H-I-N-K", !os.size ? ["평가 차시(★)를 정해 주세요"] : L.filter(l => l.star && THINK.some(([k]) => !d.s8.scenes[l.id]?.steps?.[k]?.student?.trim())).map(l => `${l.label}차시의 단계 칸이 비어 있어요`), 8, "평가 차시의 다섯 단계가 채워졌어요");
@@ -196,6 +197,6 @@ export function autoCheck(plan, ref) {
   add("모둠 평가의 개인 기록", group.map(e => `${nm(e)}에 개인 기록을 넣어 주세요`), 5, "개인 기록이 있거나 모둠 평가가 아니에요");
   add("K-DOT 분포", kdotNotes(plan, ref), 2, "수준이 고르게 들어 있어요: " + ([1, 2, 3, 4, 5].map(k => [k, els.filter(e => e.kdot === k).length]).filter(x => x[1]).map(([k, n]) => `K${k} ${n}개`).join(", ") || "-"));
   const st = Object.keys(d.stale || {}).filter(k => filled(d, +k));
-  add("다시 검토할 단계", st.map(k => `${k}단계`), +st[0] || 10, "없어요");
+  add("다시 검토할 단계", st.length ? [`${st.join(", ")}단계를 다시 살펴봐 주세요. 앞 단계가 바뀌었어요`] : [], +st[0] || 10, "없어요");
   return out;
 }

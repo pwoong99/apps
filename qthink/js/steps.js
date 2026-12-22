@@ -169,7 +169,7 @@ export const pages = {
   /* 10. 점검·검토·출력 */
   10(X) {
     const { P, ref, me, ui } = X, d = P.data, r = L.autoCheck(P, ref), bad = r.filter(x => !x.ok), rev = me.role !== "head", open = (ui.comments || []).filter(c => !c.done).length;
-    return `<section class="card"><h3>자동 점검 <small>${bad.length ? `보완할 것 ${bad.length}개` : "모두 적합해요"}</small></h3>${opt(r, x => `<div class="res ${x.ok ? "ok" : "no"}"><span>${x.ok ? "적합" : "보완 필요"}</span><div><b>${x.name}</b><p>${esc(x.why)}</p></div>${x.ok ? "" : btn("go", `${x.step}단계`, x.step, "small")}</div>`)}</section>
+    return `<section class="card"><h3>자동 점검 <small>${bad.length ? `보완할 것 ${bad.length}개` : "모두 적합해요"}</small></h3>${opt(bad, x => `<div class="res no"><span>보완 필요</span><div><b>${x.name}</b><ul>${opt(x.list, t => `<li>${esc(t)}</li>`)}</ul></div>${btn("go", `${x.step}단계로`, x.step, "small")}</div>`)}${bad.length < r.length ? `<details class="oks" ${bad.length ? "" : "open"}><summary>적합한 것 ${r.length - bad.length}개 보기</summary>${opt(r.filter(x => x.ok), x => `<div class="res ok"><span>적합</span><div><b>${x.name}</b><p>${esc(x.why)}</p></div></div>`)}</details>` : ""}</section>
     <section class="card"><h3>스스로 점검</h3>${opt(ref.selfChecklist || [], (c, i) => check(`s10.self.${i}`, d.s10.self[i], `<b>${esc(c.group)}</b> ${esc(c.text)}`))}</section>
     <section class="card"><h3>성찰하며 이어 가기 <small>선택</small></h3>${field("학생 성찰 질문", "", area("s10.reflectQ", d.s10.reflectQ, { rows: 1, ph: "예) 처음 생각과 무엇이 달라졌나요?" }))}${field("다음 설계에 반영할 것", "", area("s10.next", d.s10.next, { rows: 1, label: "다음 설계에 반영할 것" }))}</section>
     <section class="card"><h3>검토 <span class="st ${P.status}">${STATUS[P.status]}</span></h3>
