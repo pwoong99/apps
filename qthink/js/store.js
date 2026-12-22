@@ -101,11 +101,11 @@ async function fireStore() {
 
 export function errText(e) {
   const c = String(e?.code || "");
-  if (c.startsWith("functions/")) { if (/not-found|internal|deadline/.test(c)) return c.includes("deadline") ? "AI가 제때 답하지 못했어요. 다시 눌러 주세요." : "AI 서버에 연결하지 못했어요. 서버가 올라가 있는지 관리자에게 알려 주세요."; return e.message; }
+  if (c.startsWith("functions/")) { if (/not-found|internal|deadline/.test(c)) return c.includes("deadline") ? "AI가 제때 답하지 못했어요. 다시 눌러 주세요." : "AI 서버에 연결하지 못했어요. 서버가 아직 올라가지 않았을 수 있어요. (관리자: deploy.sh 실행)"; return e.message; }
   if (c.includes("permission-denied")) return "권한이 없어요. 보안 규칙이 게시되었는지, 내 역할과 학년이 맞는지 확인해 주세요.";
   if (c.includes("unauthorized-domain")) return "이 주소가 Firebase 로그인 허용 목록에 없어요. (Authentication → 설정 → 승인된 도메인)";
   if (c.includes("operation-not-allowed") || c.includes("configuration-not-found")) return "Firebase에서 Google 로그인이 아직 켜져 있지 않아요. (Authentication → 로그인 방법)";
-  if (c.includes("user-mismatch")) return "지금 로그인한 계정과 다른 계정이에요. 같은 계정으로 다시 확인해 주세요.";
+  if (c.includes("user-mismatch")) return "키를 만든 계정이 아니라, 지금 앱에 로그인한 학교 계정을 골라 주세요.";
   if (c.includes("popup-closed") || c.includes("cancelled-popup")) return "로그인 창이 닫혔어요. 다시 눌러 주세요.";
   if (c.includes("popup-blocked")) return "팝업이 막혀 있어요. 주소창에서 팝업을 허용해 주세요.";
   if (c.includes("resource-exhausted")) return "오늘 쓸 수 있는 데이터 사용량을 넘었어요. 내일 다시 시도해 주세요.";
