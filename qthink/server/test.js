@@ -46,5 +46,6 @@ const blocked = async (n, auth, data) => { const k = sent.length; let e; try { a
   vaultFail = true; const vf = await denied('보관함 오류', root(), { action: 'set', key: N1 }); ok('보관함 오류에도 키가 새지 않음', !(vf.message + errs.join()).match(/xxxx|yyyy/)); vaultFail = false;
   const rm = await kr(root(), { action: 'remove' }); ok('키 지우기', rm.set === false && !live().length); await blocked('키가 없으면 AI 안 됨', user('head'), D);
   for (let i = 0; i < 12; i++) await kr(root(), { action: 'set', key: N1 }); ok('하루 시도 횟수 제한', (await kr(root(), { action: 'set', key: N1 })).code === 'resource-exhausted');
+  ok('서비스 계정은 전체 주소', [qthinkAI, qthinkKey].every(f => /^qthink-ai@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(f.__endpoint.serviceAccountEmail)));
   console.log(bad ? `실패 ${bad}개` : '모두 통과'); process.exit(bad ? 1 : 0);
 })();

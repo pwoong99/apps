@@ -20,7 +20,7 @@ const C = {
   maxChars: 40000,    // 한 번에 보낼 수 있는 글자 수
   keyAdmins: ['pwoong99@ai.jne.kr'], // 키를 등록·삭제할 수 있는 사람
   keyTries: 10,       // 하루에 키 등록을 시도할 수 있는 횟수
-  account: 'qthink-ai@', // 이 서버만 쓰는 서비스 계정 (deploy.sh가 만듦)
+  account: 'qthink-ai@guestbook-f9d21.iam.gserviceaccount.com', // 이 서버만 쓰는 서비스 계정 (deploy.sh가 만듦). 줄여 쓰면 배포가 실패하니 전체 주소로 적습니다
   requireAppCheck: false // App Check 사이트 키를 등록한 뒤 true로 바꿉니다
 };
 const IDS = ['AI-1', 'AI-2', 'AI-3', 'AI-4', 'AI-5', 'AI-6', 'AI-7', 'AI-8', 'TEST'];
