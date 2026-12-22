@@ -1,6 +1,6 @@
 // 수업-평가 설계 도움앱 설정 — Firebase는 방명록과 같은 프로젝트(guestbook-f9d21)를 함께 씁니다.
 // 이 앱은 이름이 qthink_ 로 시작하는 컬렉션만 사용합니다. (값이 공개되어도 데이터는 보안 규칙이 지킵니다)
-export const VERSION = "v1.0";
+export const VERSION = "v1.1";
 export const MAKER = "푸르이든";
 export const firebaseConfig = {
   apiKey: "AIzaSyBv05KWLt2Jay-xJ8N1f3kbQbwn16hmpzQ",
@@ -13,6 +13,9 @@ export const firebaseConfig = {
 // 로그인할 수 있는 학교 구글 계정 주소와 첫 관리자 (firestore.rules에도 같은 값이 있어요)
 export const ALLOWED_DOMAIN = "ai.jne.kr";
 export const ROOT_ADMINS = ["pwoong99@ai.jne.kr"];
+
+// App Check(reCAPTCHA Enterprise) 사이트 키 — 넣으면 켜집니다. 공개되어도 되는 값이에요.
+export const APP_CHECK_KEY = "";
 
 export const BANDS = ["1~2", "3~4", "5~6"];
 export const bandOf = g => (g <= 2 ? "1~2" : g <= 4 ? "3~4" : "5~6");

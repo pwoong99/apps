@@ -217,11 +217,10 @@ service cloud.firestore {
       allow create: if qtCanWrite(request.resource.data.grade) && request.resource.data.by == request.auth.uid;
       allow delete: if qtAdmin() || (qtApproved() && resource.data.by == request.auth.uid);
     }
-    // 사용 기록
+    // 사용 기록: 서버만 쓰고 관리자만 읽음 (하루 횟수 qthink_usage 는 화면에서 읽고 쓸 수 없음)
     match /qthink_logs/{id} {
       allow read: if qtAdmin();
-      allow create: if qtApproved() && request.resource.data.by == request.auth.uid
-        && request.resource.data.what is string && request.resource.data.what.size() <= 200;
+      allow write: if false;
     }
   }
 }

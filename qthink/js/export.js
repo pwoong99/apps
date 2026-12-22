@@ -32,11 +32,11 @@ function onePage(X) {
 
 function full(X) {
   const { P, ref } = X, d = P.data, els = d.s2.elements, ls = L.numberLessons(d.s7.lessons), codes = d.s1.codes, m = id => d.s4.map[id] || {}, sc = els.filter(e => m(e.id).mode !== "none"), out = [];
-  const by = f => codes.map(c => (c[f] ? (codes.length > 1 ? c.code + " " : "") + c[f] : "")).filter(Boolean).join("\n");
+  const by = f => codes.map(c => (c[f] ? (codes.length > 1 ? c.code + " " : "") + c[f] : "")).filter(Boolean).join("\n"), once = f => [...new Set(codes.map(c => c[f]).filter(Boolean))].join("\n");
   out.push({ title: "Q-THINK 수업-평가 설계안" }, { w: [14, 36, 14, 36], rows: [[H("학년/학기"), C(`${P.grade}학년 ${d.s1.semester}학기`), H("교과"), C(d.s1.subjects.join(", "))], [H(d.s1.form === "단원" ? "단원명" : "프로젝트명"), C(d.s1.unit), H("설계자"), C(P.ownerName || "")], [H("핵심 질문"), C(d.s3.question, { cs: 3, bold: 1 })]] });
   out.push({ h: "T-1. 교육과정 분석표" }, { w: [16, 84], rows: [
-    [H("차시"), C(`${d.s1.lessons}차시`)], [H("핵심 아이디어"), C(by("big"))], [H("성취기준"), C(codes.map(c => `${c.code} ${c.text}`).join("\n"))],
-    [H("해설·적용 시\n고려 사항"), C(join(by("note"), by("consider")))], [H("지식·이해"), C(by("know"))], [H("과정·기능"), C(by("skill"))], [H("가치·태도"), C(by("attitude"))],
+    [H("차시"), C(`${d.s1.lessons}차시`)], [H("핵심 아이디어"), C(once("big"))], [H("성취기준"), C(codes.map(c => `${c.code} ${c.text}`).join("\n"))],
+    [H("해설·적용 시\n고려 사항"), C(join(by("note"), by("own")))], [H("지식·이해"), C(once("know"))], [H("과정·기능"), C(once("skill"))], [H("가치·태도"), C(once("attitude"))],
     [H("성취수준"), C(["A", "B", "C"].map(k => by(k) && `${k}: ${by(k)}`).filter(Boolean).join("\n"))],
     [H("배움 목표"), C(els.filter(e => e.goal).map((e, i) => `${num(i)} ${e.goal}`).join("\n"))],
     [H("평가 요소와\n사고 수준"), C(els.map((e, i) => `${num(i)} ${e.text}${e.kdot ? ` (K-DOT ${e.kdot})` : ""}`).join("\n"))]] });

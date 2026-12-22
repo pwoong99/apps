@@ -1,0 +1,4 @@
+{
+  "firestore": { "rules": "firestore.rules" },
+  "functions": [{ "source": "server", "codebase": "qthink", "ignore": ["node_modules", ".git", "*.log", "test.js", "deploy.sh"] }]
+}

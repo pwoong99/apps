@@ -1,8 +1,10 @@
 // 저장소 — Firebase(실제)와 이 기기에만 저장하는 체험판, 두 가지가 같은 함수 이름을 씁니다.
-import { firebaseConfig, ALLOWED_DOMAIN, ROOT_ADMINS, bandOf } from "./config.js";
+import { firebaseConfig, ALLOWED_DOMAIN, ROOT_ADMINS, APP_CHECK_KEY, bandOf } from "./config.js";
 
 const clean = o => JSON.parse(JSON.stringify(o));
 const stdKey = (subject, band) => `${subject}_${band}`.replace(/[\/\s]/g, "");
+// 영역마다 같은 내용(핵심 아이디어, 내용 요소, 고려 사항)은 한 번만 저장하고, 읽을 때 성취기준에 붙입니다.
+const mergeStd = d => (d?.items || []).map(x => { const a = d.areas?.[x.area] || {}, p = (v, w) => v || w || ""; return { code: x.code, subject: x.subject || d.subject, band: x.band || d.band, area: x.area || "", text: x.text, note: x.note || "", own: x.own || "", consider: x.consider || [x.own, a.consider, a.activity && "탐구 활동\n" + a.activity].filter(Boolean).join("\n"), big: p(x.big, a.big), know: p(x.know, a.know), skill: p(x.skill, a.skill), attitude: p(x.attitude, a.attitude), A: x.A || "", B: x.B || "", C: x.C || "" }; });
 const now = () => Date.now();
 export class ConflictError extends Error {}
 
@@ -15,6 +17,8 @@ async function fireStore() {
   const app = A.initializeApp(firebaseConfig);
   const db = F.initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
   const auth = U.getAuth(app);
+  const N = await import(base + "firebase-functions.js"), call = N.httpsCallable(N.getFunctions(app, "asia-northeast3"), "qthinkAI", { timeout: 175000 });
+  if (APP_CHECK_KEY) { const K = await import(base + "firebase-app-check.js"); K.initializeAppCheck(app, { provider: new K.ReCaptchaEnterpriseProvider(APP_CHECK_KEY), isTokenAutoRefreshEnabled: true }); }
   const col = (...p) => F.collection(db, ...p), doc = (...p) => F.doc(db, ...p);
   const rows = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   const S = { demo: false, me: null };
@@ -40,7 +44,7 @@ async function fireStore() {
   });
   S.signIn = () => { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ hd: ALLOWED_DOMAIN, prompt: "select_account" }); return U.signInWithPopup(auth, p); };
   S.signOut = () => U.signOut(auth);
-  S.token = () => auth.currentUser.getIdToken();
+  S.callAI = async (id, vars, retry) => (await call({ id, vars, retry })).data.text;
   S.sendWish = async (name, wish) => { await F.updateDoc(doc("qthink_users", S.me.uid), { name, wish }); Object.assign(S.me, { name, wish }); };
   S.listUsers = async () => rows(await F.getDocs(col("qthink_users")));
   S.setUser = (uid, patch) => F.updateDoc(doc("qthink_users", uid), clean(patch));
@@ -76,8 +80,9 @@ async function fireStore() {
 
   S.getRef = async () => Object.fromEntries(rows(await F.getDocs(col("qthink_ref"))).map(r => [r.id, r.items]));
   S.setRef = (name, items) => F.setDoc(doc("qthink_ref", name), { items: clean(items), at: now(), byName: S.me.name });
-  S.getStandards = async (subject, band) => { const s = await F.getDoc(doc("qthink_standards", stdKey(subject, band))); return s.exists() ? s.data().items : []; };
-  S.setStandards = (subject, band, items) => F.setDoc(doc("qthink_standards", stdKey(subject, band)), { subject, band, items: clean(items), at: now(), byName: S.me.name });
+  S.getStdDoc = async (subject, band) => { const s = await F.getDoc(doc("qthink_standards", stdKey(subject, band))); return s.exists() ? s.data() : { subject, band, items: [], areas: {} }; };
+  S.getStandards = async (subject, band) => mergeStd(await S.getStdDoc(subject, band));
+  S.setStandards = (subject, band, items, areas) => F.setDoc(doc("qthink_standards", stdKey(subject, band)), { subject, band, items: clean(items), areas: clean(areas || {}), at: now(), byName: S.me.name });
   S.allStandards = async () => rows(await F.getDocs(col("qthink_standards")));
   S.getUnits = async (grade, subject) => { const s = await F.getDoc(doc("qthink_units", `${grade}_${stdKey(subject, "")}`)); return s.exists() ? s.data().items : []; };
   S.setUnits = (grade, subject, items) => F.setDoc(doc("qthink_units", `${grade}_${stdKey(subject, "")}`), { grade, subject, items: clean(items), at: now(), byName: S.me.name });
@@ -85,13 +90,13 @@ async function fireStore() {
   S.listBank = async grade => rows(await F.getDocs(F.query(col("qthink_bank"), F.where("grade", "==", grade))));
   S.addBank = o => F.addDoc(col("qthink_bank"), clean({ ...o, by: S.me.uid, byName: S.me.name, at: now() }));
   S.delBank = id => F.deleteDoc(doc("qthink_bank", id));
-  S.log = what => F.addDoc(col("qthink_logs"), { what, by: S.me.uid, byName: S.me.name, at: now() }).catch(() => {});
   S.listLogs = async () => rows(await F.getDocs(F.query(col("qthink_logs"), F.orderBy("at", "desc"), F.limit(200))));
   return S;
 }
 
 export function errText(e) {
   const c = String(e?.code || "");
+  if (c.startsWith("functions/")) { if (/not-found|internal|deadline/.test(c)) return c.includes("deadline") ? "AI가 제때 답하지 못했어요. 다시 눌러 주세요." : "AI 서버에 연결하지 못했어요. 서버가 올라가 있는지 관리자에게 알려 주세요."; return e.message; }
   if (c.includes("permission-denied")) return "권한이 없어요. 보안 규칙이 게시되었는지, 내 역할과 학년이 맞는지 확인해 주세요.";
   if (c.includes("unauthorized-domain")) return "이 주소가 Firebase 로그인 허용 목록에 없어요. (Authentication → 설정 → 승인된 도메인)";
   if (c.includes("operation-not-allowed") || c.includes("configuration-not-found")) return "Firebase에서 Google 로그인이 아직 켜져 있지 않아요. (Authentication → 로그인 방법)";
@@ -114,7 +119,7 @@ function demoStore() {
   const add = (id, n, o) => { const k = nid(); subs(id, n)[k] = clean({ ...o, by: S.me.uid, byName: S.me.name, at: now() }); keep(); return k; };
   const list = o => clean(Object.entries(o || {}).map(([id, v]) => ({ id, ...v })));
   Object.assign(S, {
-    watchUser: cb => setTimeout(() => cb(S.me)), signIn: async () => {}, signOut: async () => { location.search = ""; }, token: async () => "",
+    watchUser: cb => setTimeout(() => cb(S.me)), signIn: async () => {}, signOut: async () => { location.search = ""; }, callAI: async () => { throw new Error("체험판에서는 AI가 연결되지 않아요."); },
     sendWish: async () => {}, listUsers: async () => [{ id: "demo", ...S.me }], setUser: async () => {},
     listPlans: async () => list(D.plans),
     getPlan: async id => D.plans[id] ? clean({ id, ...D.plans[id] }) : null,
@@ -128,8 +133,8 @@ function demoStore() {
     listGrades: async id => list(subs(id, "grades")),
     setGrade: async (id, g, o) => { subs(id, "grades")[g] = clean({ ...o, by: S.me.uid, at: now() }); keep(); },
     getRef: async () => clean(D.ref), setRef: async (n, items) => { D.ref[n] = clean(items); keep(); },
-    getStandards: async (s, b) => clean(D.std[stdKey(s, b)]?.items || []),
-    setStandards: async (subject, band, items) => { D.std[stdKey(subject, band)] = clean({ subject, band, items }); keep(); },
+    getStdDoc: async (s, b) => clean(D.std[stdKey(s, b)] || { subject: s, band: b, items: [], areas: {} }), getStandards: async (s, b) => mergeStd(clean(D.std[stdKey(s, b)] || {})),
+    setStandards: async (subject, band, items, areas) => { D.std[stdKey(subject, band)] = clean({ subject, band, items, areas: areas || {} }); keep(); },
     allStandards: async () => list(D.std),
     getUnits: async (g, s) => clean(D.units[`${g}_${stdKey(s, "")}`]?.items || []),
     setUnits: async (grade, subject, items) => { D.units[`${grade}_${stdKey(subject, "")}`] = clean({ grade, subject, items }); keep(); },
@@ -137,22 +142,24 @@ function demoStore() {
     listBank: async g => list(D.bank).filter(x => x.grade === g),
     addBank: async o => { D.bank[nid()] = clean({ ...o, by: "demo", byName: S.me.name, at: now() }); keep(); },
     delBank: async id => { delete D.bank[id]; keep(); },
-    log: async what => { D.logs.unshift({ what, byName: S.me.name, at: now() }); D.logs.length = Math.min(D.logs.length, 100); keep(); },
     listLogs: async () => clean(D.logs)
   });
   return S;
 }
 
 // 기준 자료 처음 넣기 (seed.json → 저장소). 이미 있는 자료는 건드리지 않습니다.
-export async function seedInto(S, seed, overwrite = false) {
+export async function seedInto(S, seed, std) {
   const have = await S.getRef(); let n = 0;
-  for (const [k, items] of Object.entries(seed.ref)) if (overwrite || !have[k]?.length) { await S.setRef(k, items); n++; }
-  const groups = {};
-  for (const s of seed.standards) (groups[`${s.subject}|${s.band}`] ??= []).push(s);
-  for (const [k, items] of Object.entries(groups)) {
-    const [sub, band] = k.split("|"), old = await S.getStandards(sub, band), codes = new Set(old.map(x => x.code));
-    const add = items.filter(x => !codes.has(x.code));
-    if (add.length) { await S.setStandards(sub, band, [...old, ...add]); n++; }
+  for (const [k, items] of Object.entries(seed.ref)) if (!have[k]?.length) { await S.setRef(k, items); n++; }
+  return n + (await putStandards(S, std));
+}
+// 2022 개정 성취기준 넣기: 원문은 새로 고치고, 학교에서 넣은 성취수준과 직접 추가한 성취기준은 남깁니다.
+export async function putStandards(S, std) {
+  const g = {}; let n = 0; for (const x of std.items) (g[`${x.subject}|${x.band}`] ??= []).push(x);
+  for (const [k, list] of Object.entries(g)) {
+    const [subject, band] = k.split("|"), old = await S.getStdDoc(subject, band), m = new Map(old.items.map(x => [x.code, x]));
+    for (const x of list) { const o = m.get(x.code) || {}; m.set(x.code, { ...x, A: o.A || x.A || "", B: o.B || x.B || "", C: o.C || x.C || "" }); }
+    await S.setStandards(subject, band, [...m.values()].sort((a, b) => a.code.localeCompare(b.code)), { ...old.areas, ...std.areas[`${subject}_${band}`] }); n++;
   }
   return n;
 }

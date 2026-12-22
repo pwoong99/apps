@@ -1,4 +1,4 @@
-// AI 호출은 모두 이 파일을 거칩니다. 프롬프트는 기준 자료(DB)에서 읽고 {변수}만 채웁니다.
+// AI 호출은 모두 이 파일을 거칩니다. buildPrompt는 ‘다른 AI에 물어보기’에서만 씁니다.
 const NEED = { "AI-1": "elements", "AI-2": "level", "AI-3": "questions", "AI-4": "fields", "AI-5": "checks", "AI-6": "results", "AI-7": "lessons", "AI-8": "responses" };
 
 export function buildPrompt(prompts, id, vars) {
@@ -17,16 +17,11 @@ export function parseAnswer(id, text) {
   if (k === "level" && !(+o.level >= 1 && +o.level <= 5)) throw new Error("형식 오류");
   return o;
 }
-export async function askAI(url, token, prompt, id) {
-  if (!url) throw new Error("AI가 아직 연결되지 않았어요. 아래 ‘다른 AI에 물어보기’를 쓰거나 관리자에게 연결을 부탁해 주세요.");
+// 서버(server/index.js)에는 기능 번호와 채울 값만 보냅니다. 키와 지시문은 서버가 다룹니다.
+export async function askAI(S, id, vars) {
   for (let i = 0; i < 2; i++) {
-    let r;
-    try {
-      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ token, prompt: i ? prompt + "\n\n앞의 답이 정해진 JSON 형식과 달랐다. 설명 없이 [출력 JSON] 형식 그대로만 답하라." : prompt }) });
-      r = await res.json();
-    } catch { throw new Error("AI 서버에 연결하지 못했어요. 인터넷과 AI 연결 주소를 확인해 주세요."); }
-    if (!r.ok) throw new Error(r.error || "AI가 답하지 못했어요.");
-    try { return parseAnswer(id, r.text); } catch { /* 한 번 더 */ }
+    const text = await S.callAI(id, vars, i > 0);
+    try { return parseAnswer(id === "TEST" ? "AI-2" : id, text); } catch { /* 한 번 더 */ }
   }
   throw new Error("AI 답의 형식이 맞지 않았어요. 다시 한번 눌러 주세요.");
 }

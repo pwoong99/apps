@@ -60,6 +60,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .cnt { color:var(--orange); margin-left:2px; } .tag { background:var(--tint); color:var(--plum); border-radius:6px; padding:1px 9px; font-size:15px; font-weight:600; } .no { display:inline-grid; place-items:center; min-width:28px; height:28px; padding:0 5px; border-radius:8px; background:var(--tint); color:var(--plum); font-weight:700; font-size:15px; margin-right:8px; flex:none; } .done { color:var(--green); font-weight:600; white-space:nowrap; font-size:15.5px; }
 .pick { display:flex; justify-content:space-between; gap:14px; align-items:center; padding:12px 0; border-top:1px solid var(--line); } .pick p { margin:0; } .pick small { display:block; } .pick > div:first-child { flex:1; } .bigq { font-size:19px; font-weight:600; } .list { max-height:460px; overflow:auto; margin:10px 0; }
 summary { cursor:pointer; padding:6px 0; } details details { margin:8px 0; } dl { margin:8px 0; } dt { font-weight:600; } dd { margin:0; } .std { border-top:1px solid var(--line); padding:6px 0; }
+.pre { white-space:pre-line; }
 .stem { color:var(--blue); font-size:15px; } .ex { border-top:1px solid var(--line); } .cau { color:#7e3411; }
 
 /* K-DOT */
