@@ -9,7 +9,7 @@ const elName = (e, i) => `<span class="no">${i + 1}</span>${esc(e.text)}`;
 const empty = (t, act, arg, label) => `<div class="empty"><p>${t}</p>${act ? btn(act, label, arg, "main") : ""}</div>`;
 export const aiBox = (X, id, ctx, label) => {
   const key = id + "|" + (ctx || ""), busy = X.ui.busy[key], err = X.ui.err[key], done = !busy && X.ui.filled[key];
-  return `<div class="ai"><button type="button" class="btn ai-btn" data-act="ai" data-arg="${key}" ${busy ? "disabled" : ""}>${busy ? "AI가 생각하고 있어요…" : label}</button><button type="button" class="link" data-act="aiManual" data-arg="${key}">다른 AI에 물어보기</button>${err ? note(esc(err), "bad") : ""}${done ? note(`AI 초안으로 채웠어요. 칸을 눌러 바로 고쳐 쓰세요. ${done.prev ? btn("undoAI", "채우기 전으로 되돌리기", key, "small") : ""}`, "good") : ""}</div>`;
+  return `<div class="ai"><button type="button" class="btn ai-btn" data-act="ai" data-arg="${key}" ${busy ? "disabled" : ""}>${busy ? "AI가 생각하고 있어요…" : label}</button><button type="button" class="link" data-act="aiManual" data-arg="${key}">다른 AI에 물어보기</button>${err ? note(esc(err), "bad") + (X.ui.raw?.[key] ? `<details><summary>AI가 보낸 답 보기</summary><p class="pre">${esc(X.ui.raw[key].slice(0, 6000))}</p></details>` : "") : ""}${done ? note(`AI 초안으로 채웠어요. 칸을 눌러 바로 고쳐 쓰세요. ${done.prev ? btn("undoAI", "채우기 전으로 되돌리기", key, "small") : ""}`, "good") : ""}</div>`;
 };
 const needEls = d => (d.s2.elements.length ? "" : empty("먼저 2단계에서 평가 요소를 골라 주세요.", "go", 2, "2단계로 가기"));
 const scored = d => d.s2.elements.filter(e => d.s4.map[e.id]?.mode !== "none");

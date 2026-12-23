@@ -255,7 +255,7 @@ async function runAI(key) {
   if (!setting().aiOn) return manual(key);
   X.ui.busy[key] = true; delete X.ui.err[key]; render();
   try { const r = await askAI(X.S, id, varsFor(id, ctx)); if (X.P !== P) return; if (X.ro && id !== "AI-6") throw new Error("AI가 답하는 동안 고칠 수 없는 상태로 바뀌어서 채우지 않았어요."); if (!ctx || elOf(ctx)) await TAKE[id](ctx, r); }
-  catch (e) { console.error(e); if (X.P === P) X.ui.err[key] = errText(e); }
+  catch (e) { console.error(e); if (X.P === P) { X.ui.err[key] = errText(e); (X.ui.raw ??= {})[key] = e.raw || ""; } }
   if (X.P === P) { delete X.ui.busy[key]; soft(true); }
 }
 function manual(key) {
