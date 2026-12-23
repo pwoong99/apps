@@ -291,6 +291,12 @@
       "url": "https://pwoong99.github.io/apps/qthink/",
       "version": "v1.32",
       "updated": "2026-12-23"
+    },
+    "gobble-multiples": {
+      "name": "배수 꿀꺽 대결",
+      "url": "https://pwoong99.github.io/class-games/gobble-multiples/",
+      "version": "v1.0",
+      "updated": "2026-12-23"
     }
   }
 }
